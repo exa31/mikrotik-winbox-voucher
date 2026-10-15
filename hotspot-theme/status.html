@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="pragma" content="no-cache">
+  <meta http-equiv="expires" content="-1">
+  $(if refresh-timeout)
+  <meta http-equiv="refresh" content="$(refresh-timeout-secs)">
+  $(endif)
+  <title>Status Koneksi - WiFi Internet Aktif</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script>
+    $(if advert-pending == 'yes')
+    var popup = '';
+    function focusAdvert() {
+      if (window.focus) popup.focus();
+    }
+    function openAdvert() {
+      popup = open('$(link-advert)', 'hotspot_advert', '');
+      setTimeout("focusAdvert()", 1000);
+    }
+    $(endif)
+
+    function openLogout() {
+      if (window.name != 'hotspot_status') return true;
+      open('/logout', 'hotspot_logout', 'toolbar=0,location=0,directories=0,status=0,menubars=0,resizable=1,width=320,height=300');
+      window.close();
+      return false;
+    }
+  </script>
+</head>
+<body $(if advert-pending == 'yes') onLoad="openAdvert()" $(endif)>
+
+  <!-- Ambient background elements -->
+  <div class="bg-glow-1"></div>
+  <div class="bg-glow-2"></div>
+  <div class="bg-grid"></div>
+
+  <main class="portal-card">
+    <!-- Success Badge -->
+    <div class="success-badge-wrap">
+      <div class="status-badge">
+        <span class="pulse-green"></span>
+        <span>Koneksi Internet Aktif</span>
+      </div>
+    </div>
+
+    <!-- Header -->
+    <header class="card-header">
+      $(if login-by == 'trial')
+      <h1 class="portal-title">Halo, Pengguna Trial! 🎉</h1>
+      <p class="portal-subtitle">Free trial 5 menit Anda sedang aktif. Selamat berselancar!</p>
+      $(elif login-by != 'mac')
+      <h1 class="portal-title">Halo, $(username)! ⚡</h1>
+      <p class="portal-subtitle">Sesi internet Anda terhubung dengan kecepatan optimal.</p>
+      $(else)
+      <h1 class="portal-title">Selamat Datang! 🌐</h1>
+      <p class="portal-subtitle">Perangkat Anda berhasil terhubung ke jaringan WiFi.</p>
+      $(endif)
+    </header>
+
+    <!-- Timer / Session Time Left Hero Card -->
+    <section class="timer-hero-card">
+      <div class="timer-label">
+        $(if session-time-left)
+        ⏱️ Sisa Waktu Online
+        $(else)
+        ⏱️ Durasi Terhubung
+        $(endif)
+      </div>
+
+      <div class="timer-value" id="display-time">
+        $(if session-time-left)$(session-time-left)$(else)$(uptime)$(endif)
+      </div>
+
+      <div style="font-size: 12px; color: var(--primary-cyan); font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg>
+        <span>Kecepatan: Hingga 5 Mbps • Kuota Tidak Terbatas</span>
+      </div>
+
+      <div class="timer-progress-bar">
+        <div class="timer-progress-fill" id="timer-progress" style="width: 100%;"></div>
+      </div>
+    </section>
+
+    <!-- Stats Grid -->
+    <section class="stats-grid">
+      <!-- Uptime -->
+      <div class="stat-item">
+        <div class="stat-header">
+          <svg class="stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          <span>Uptime</span>
+        </div>
+        <div class="stat-value">$(uptime)</div>
+      </div>
+
+      <!-- Download -->
+      <div class="stat-item">
+        <div class="stat-header">
+          <svg class="stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>Download</span>
+        </div>
+        <div class="stat-value" style="color: #38bdf8;">$(bytes-out-nice)</div>
+      </div>
+
+      <!-- Upload -->
+      <div class="stat-item">
+        <div class="stat-header">
+          <svg class="stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+          <span>Upload</span>
+        </div>
+        <div class="stat-value" style="color: #a78bfa;">$(bytes-in-nice)</div>
+      </div>
+
+      <!-- IP Address -->
+      <div class="stat-item">
+        <div class="stat-header">
+          <svg class="stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+          <span>IP Anda</span>
+        </div>
+        <div class="stat-value">$(ip)</div>
+      </div>
+    </section>
+
+    <!-- Quick Access Shortcuts -->
+    <div style="font-size: 11.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px;">
+      Akses Cepat Web
+    </div>
+    <div class="apps-row">
+      <a href="https://www.google.com" target="_blank" rel="noopener noreferrer" class="app-btn">
+        <span class="app-icon">🔍</span>
+        <span>Google</span>
+      </a>
+      <a href="https://fast.com" target="_blank" rel="noopener noreferrer" class="app-btn">
+        <span class="app-icon">🚀</span>
+        <span>Speedtest</span>
+      </a>
+      <a href="https://www.youtube.com" target="_blank" rel="noopener noreferrer" class="app-btn">
+        <span class="app-icon">📺</span>
+        <span>YouTube</span>
+      </a>
+    </div>
+
+    <!-- Logout Action Form -->
+    <form action="/logout" name="logout" onSubmit="return openLogout()">
+      <button type="submit" class="btn-logout">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+        <span>Putuskan Sesi (Log Out)</span>
+      </button>
+    </form>
+
+    <!-- Footer Status Refresh -->
+    <footer class="card-footer" style="margin-top: 18px;">
+      $(if refresh-timeout)
+      <p>Pembaruan status otomatis setiap $(refresh-timeout)</p>
+      $(endif)
+      <p style="margin-top: 4px; color: #475569;">MAC: $(mac) • MikroTik Hotspot System</p>
+    </footer>
+  </main>
+
+  <!-- Client-side Realtime Countdown Timer -->
+  <script>
+    (function() {
+      var rawTime = "$(session-time-left)";
+      var displayEl = document.getElementById("display-time");
+      var progressEl = document.getElementById("timer-progress");
+
+      function parseSeconds(str) {
+        if (!str || str.indexOf("$") !== -1) return 300; // default 5m
+        var total = 0;
+        var h = str.match(/(\d+)h/);
+        var m = str.match(/(\d+)m/);
+        var s = str.match(/(\d+)s/);
+        if (h) total += parseInt(h[1], 10) * 3600;
+        if (m) total += parseInt(m[1], 10) * 60;
+        if (s) total += parseInt(s[1], 10);
+        return total > 0 ? total : 0;
+      }
+
+      var remaining = parseSeconds(rawTime);
+      var initialTotal = 300; // 5 min default trial
+      if (remaining > initialTotal) initialTotal = remaining;
+
+      function formatTime(sec) {
+        if (sec <= 0) return "00:00 (Habis)";
+        var m = Math.floor(sec / 60);
+        var s = sec % 60;
+        return (m < 10 ? "0" + m : m) + ":" + (s < 10 ? "0" + s : s);
+      }
+
+      if (remaining > 0) {
+        displayEl.innerText = formatTime(remaining);
+        var interval = setInterval(function() {
+          remaining--;
+          if (remaining <= 0) {
+            displayEl.innerText = "00:00 (Habis)";
+            if (progressEl) progressEl.style.width = "0%";
+            clearInterval(interval);
+            setTimeout(function() {
+              window.location.reload();
+            }, 1500);
+          } else {
+            displayEl.innerText = formatTime(remaining);
+            if (progressEl) {
+              var pct = (remaining / initialTotal) * 100;
+              progressEl.style.width = Math.max(0, Math.min(100, pct)) + "%";
+            }
+          }
+        }, 1000);
+      }
+    })();
+  </script>
+</body>
+</html>

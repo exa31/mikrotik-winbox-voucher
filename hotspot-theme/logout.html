@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="pragma" content="no-cache">
+  <meta http-equiv="expires" content="-1">
+  <title>Sesi Berakhir - WiFi Logout</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script>
+    function openLogin() {
+      if (window.name != 'hotspot_logout') return true;
+      open('/login', '_blank', '');
+      window.close();
+      return false;
+    }
+  </script>
+</head>
+<body>
+  <div class="bg-glow-1"></div>
+  <div class="bg-glow-2"></div>
+  <div class="bg-grid"></div>
+
+  <main class="portal-card">
+    <div class="success-badge-wrap">
+      <div class="status-badge" style="background: rgba(244, 63, 94, 0.1); border-color: rgba(244, 63, 94, 0.3); color: #fb7185;">
+        <span>🔒 Sesi Telah Ditutup</span>
+      </div>
+    </div>
+
+    <header class="card-header">
+      <h1 class="portal-title">Terima Kasih Telah Terhubung</h1>
+      <p class="portal-subtitle">Perangkat Anda berhasil diputuskan dari jaringan internet hotspot.</p>
+    </header>
+
+    <section class="stats-grid" style="margin-bottom: 24px;">
+      <div class="stat-item">
+        <div class="stat-header">
+          <span>Total Durasi</span>
+        </div>
+        <div class="stat-value">$(uptime)</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-header">
+          <span>Total Unduhan</span>
+        </div>
+        <div class="stat-value" style="color: #38bdf8;">$(bytes-out-nice)</div>
+      </div>
+    </section>
+
+    <form action="/login" name="login" onSubmit="return openLogin()">
+      <button type="submit" class="btn-trial">
+        <span>Hubungkan Kembali</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"></path><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+      </button>
+    </form>
+
+    <footer class="card-footer">
+      <p>MikroTik Cloud Hosted Router • Hotspot System</p>
+    </footer>
+  </main>
+</body>
+</html>

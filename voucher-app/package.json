@@ -1,0 +1,25 @@
+{
+  "name": "mikrotik-voucher-manager",
+  "version": "1.0.0",
+  "description": "MikroTik Hotspot Voucher & User Profile Manager",
+  "main": "server.js",
+  "bin": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build:exe": "pkg . -t node18-win-x64 -o dist/voucher-manager.exe",
+    "build:mac": "pkg . -t node18-macos-arm64 -o dist/voucher-manager-mac",
+    "build:all": "pkg . --out-path dist"
+  },
+  "pkg": {
+    "assets": [
+      "public/**/*"
+    ]
+  },
+  "keywords": [
+    "mikrotik",
+    "hotspot",
+    "voucher"
+  ],
+  "author": "",
+  "license": "ISC"
+}
