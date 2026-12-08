@@ -1,3 +1,10 @@
+## [1.0.1](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.0.0...v1.0.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **mndp:** bind per-interface LAN sockets, send WinBox 4 probe, stream live results, and add macOS Local Network Info.plist ([069cc99](https://github.com/exa31/mikrotik-winbox-voucher/commit/069cc99b30c52363628919a27d363c5c136b04f8))
+
 # 1.0.0 (2026-12-08)
 
 
