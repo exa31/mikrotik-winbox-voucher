@@ -26,10 +26,23 @@
   <script src="/md5.js"></script>
   <script>
     function doLogin() {
-      document.sendin.username.value = document.login.username.value;
-      document.sendin.password.value = hexMD5('$(chap-id)' + document.login.password.value + '$(chap-challenge)');
+      var user = document.login.username.value.trim();
+      var pass = document.login.password.value || user;
+      document.sendin.username.value = user;
+      document.sendin.password.value = hexMD5('$(chap-id)' + pass + '$(chap-challenge)');
       document.sendin.submit();
       return false;
+    }
+  </script>
+  $(else)
+  <script>
+    function doLogin() {
+      var user = document.login.username.value.trim();
+      document.login.username.value = user;
+      if (!document.login.password.value) {
+        document.login.password.value = user;
+      }
+      return true;
     }
   </script>
   $(endif)
@@ -88,7 +101,7 @@
     </div>
 
     <!-- 2. Username / Password Form -->
-    <form name="login" class="login-form" action="/login" method="post" $(if chap-id) onSubmit="return doLogin()" $(endif)>
+    <form name="login" class="login-form" action="/login" method="post" onSubmit="return doLogin()">
       <input type="hidden" name="dst" value="$(link-orig)" />
       <input type="hidden" name="popup" value="true" />
 
@@ -98,7 +111,7 @@
       </div>
 
       <div class="input-group">
-        <input class="portal-input" name="password" type="password" placeholder="Password (kosongkan jika voucher)" autocomplete="current-password" />
+        <input class="portal-input" name="password" type="password" placeholder="Password (kosongkan jika voucher 1-kode)" autocomplete="current-password" />
         <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
       </div>
 
@@ -110,7 +123,7 @@
 
     <!-- Footer -->
     <footer class="card-footer">
-      <p>MikroTik Cloud Hosted Router • Safe & High-Speed Network</p>
+      <p>MikroTik Hotspot • Safe &amp; High-Speed Network</p>
     </footer>
   </main>
 
