@@ -1,3 +1,10 @@
+## [1.0.3](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.0.2...v1.0.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **theme:** auto-fill 1-code voucher password on blank input and clean footer ([e428f9d](https://github.com/exa31/mikrotik-winbox-voucher/commit/e428f9d5f5c66dd87ea94df7286d58e59f0f075b))
+
 ## [1.0.2](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.0.1...v1.0.2) (2026-12-08)
 
 
