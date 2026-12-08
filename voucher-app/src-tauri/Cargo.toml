@@ -1,6 +1,6 @@
 [package]
 name = "mikrotik-winbox-voucher"
-version = "0.1.0"
+version = "1.0.0"
 description = "Fast native Rust + Tauri desktop app for MikroTik MNDP discovery, WinBox login, and Hotspot Voucher management"
 authors = ["Admin"]
 edition = "2021"
