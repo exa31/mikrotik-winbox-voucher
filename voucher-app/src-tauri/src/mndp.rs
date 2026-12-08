@@ -2,16 +2,28 @@ use crate::models::Neighbor;
 use socket2::{Domain, Protocol, Socket, Type};
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::UdpSocket;
+use tokio::sync::mpsc;
 use tokio::time::{sleep, Instant};
 
 const MNDP_PORT: u16 = 5678;
 
-/// Compute all IPv4 broadcast targets from active non-loopback network interfaces.
-fn get_broadcast_addresses() -> Vec<Ipv4Addr> {
-    let mut set = HashSet::new();
-    set.insert(Ipv4Addr::BROADCAST);
+/// Classic 4-byte MNDP probe + WinBox 4 8-byte MNDP probe (TLV type 6, len 0).
+const PROBE_CLASSIC: [u8; 4] = [0x00, 0x00, 0x00, 0x00];
+const PROBE_WINBOX4: [u8; 8] = [0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00];
+
+#[derive(Debug, Clone)]
+struct LocalLanIface {
+    ip: Ipv4Addr,
+    broadcast: Ipv4Addr,
+}
+
+/// Enumerate active non-loopback IPv4 LAN interfaces (skipping /32 point-to-point VPNs).
+fn get_lan_interfaces() -> Vec<LocalLanIface> {
+    let mut out = Vec::new();
+    let mut seen_ips = HashSet::new();
 
     if let Ok(ifaces) = if_addrs::get_if_addrs() {
         for iface in ifaces {
@@ -19,43 +31,46 @@ fn get_broadcast_addresses() -> Vec<Ipv4Addr> {
                 continue;
             }
             if let if_addrs::IfAddr::V4(v4) = iface.addr {
-                let ip = u32::from(v4.ip);
+                let ip = v4.ip;
                 let mask = u32::from(v4.netmask);
-                let bcast = Ipv4Addr::from(ip | !mask);
-                set.insert(bcast);
+                // Skip /32 point-to-point VPN tunnels (e.g. Tailscale utun) and link-local 169.254.x.x
+                if mask == u32::MAX || ip.is_link_local() || ip.is_unspecified() {
+                    continue;
+                }
+                if seen_ips.insert(ip) {
+                    let bcast = Ipv4Addr::from(u32::from(ip) | !mask);
+                    out.push(LocalLanIface {
+                        ip,
+                        broadcast: bcast,
+                    });
+                }
             }
         }
     }
 
-    set.into_iter().collect()
+    out
 }
 
-fn create_mndp_socket() -> Result<UdpSocket, String> {
-    let build_socket = |port: u16| -> Result<UdpSocket, String> {
-        let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))
-            .map_err(|e| format!("Gagal membuat UDP socket: {e}"))?;
-        let _ = sock.set_reuse_address(true);
-        #[cfg(unix)]
-        let _ = sock.set_reuse_port(true);
-        sock.set_broadcast(true)
-            .map_err(|e| format!("Gagal mengaktifkan UDP broadcast: {e}"))?;
-        sock.set_nonblocking(true)
-            .map_err(|e| format!("Gagal set nonblocking: {e}"))?;
+fn create_udp_socket(bind_ip: Ipv4Addr, port: u16) -> Result<UdpSocket, String> {
+    let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))
+        .map_err(|e| format!("Gagal membuat UDP socket: {e}"))?;
+    let _ = sock.set_reuse_address(true);
+    #[cfg(unix)]
+    let _ = sock.set_reuse_port(true);
+    sock.set_broadcast(true)
+        .map_err(|e| format!("Gagal mengaktifkan UDP broadcast: {e}"))?;
+    sock.set_nonblocking(true)
+        .map_err(|e| format!("Gagal set nonblocking: {e}"))?;
 
-        let addr = SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port);
-        sock.bind(&addr.into())
-            .map_err(|e| format!("Gagal bind UDP port {port}: {e}"))?;
+    let addr = SocketAddrV4::new(bind_ip, port);
+    sock.bind(&addr.into())
+        .map_err(|e| format!("Gagal bind UDP {bind_ip}:{port}: {e}"))?;
 
-        let std_sock: std::net::UdpSocket = sock.into();
-        UdpSocket::from_std(std_sock).map_err(|e| format!("Gagal wrap Tokio UDP socket: {e}"))
-    };
-
-    // Prefer binding UDP 5678 to receive unsolicited + solicited MNDP packets,
-    // fall back to ephemeral port if 5678 is unavailable.
-    build_socket(MNDP_PORT).or_else(|_| build_socket(0))
+    let std_sock: std::net::UdpSocket = sock.into();
+    UdpSocket::from_std(std_sock).map_err(|e| format!("Gagal wrap Tokio UDP socket: {e}"))
 }
 
-fn parse_mndp_packet(data: &[u8], src_ip: IpAddr) -> Option<Neighbor> {
+pub fn parse_mndp_packet(data: &[u8], src_ip: IpAddr) -> Option<Neighbor> {
     // MNDP header is 4 bytes (2 bytes type/version + 2 bytes seq)
     if data.len() < 4 {
         return None;
@@ -149,24 +164,85 @@ fn parse_mndp_packet(data: &[u8], src_ip: IpAddr) -> Option<Neighbor> {
     Some(info)
 }
 
-/// Broadcast MNDP discovery probes on UDP 5678 and collect responding MikroTik devices.
-pub async fn discover_neighbors(timeout_ms: u64) -> Result<Vec<Neighbor>, String> {
-    let socket = create_mndp_socket()?;
-    let broadcasts = get_broadcast_addresses();
-    let probe = [0u8; 4];
+async fn send_probes(sockets: &[(Arc<UdpSocket>, Vec<Ipv4Addr>)]) {
+    for (sock, targets) in sockets {
+        for bcast in targets {
+            let dst = SocketAddr::V4(SocketAddrV4::new(*bcast, MNDP_PORT));
+            let _ = sock.send_to(&PROBE_CLASSIC, dst).await;
+            let _ = sock.send_to(&PROBE_WINBOX4, dst).await;
+        }
+    }
+}
 
-    // Send first probe immediately across all broadcast addresses
-    for bcast in &broadcasts {
-        let target = SocketAddr::V4(SocketAddrV4::new(*bcast, MNDP_PORT));
-        let _ = socket.send_to(&probe, target).await;
+/// Broadcast MNDP discovery probes on UDP 5678 across all active LAN interfaces
+/// and collect responding MikroTik devices. Calls `on_found` live as each device appears.
+pub async fn discover_neighbors_with_callback<F>(
+    timeout_ms: u64,
+    mut on_found: F,
+) -> Result<Vec<Neighbor>, String>
+where
+    F: FnMut(&Neighbor),
+{
+    let lan_ifaces = get_lan_interfaces();
+
+    // Primary listener socket on 0.0.0.0:5678 (receives broadcasts sent to port 5678)
+    let primary = create_udp_socket(Ipv4Addr::UNSPECIFIED, MNDP_PORT)
+        .or_else(|_| create_udp_socket(Ipv4Addr::UNSPECIFIED, 0))?;
+    let primary = Arc::new(primary);
+
+    let mut all_broadcasts: Vec<Ipv4Addr> = vec![Ipv4Addr::BROADCAST];
+    for iface in &lan_ifaces {
+        if !all_broadcasts.contains(&iface.broadcast) {
+            all_broadcasts.push(iface.broadcast);
+        }
     }
 
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(600));
-    let second_probe_at = Instant::now() + Duration::from_millis(450);
-    let mut sent_second = false;
+    // Build socket list: primary 0.0.0.0:5678 + per-interface bound sockets
+    // (critical on macOS/Windows with VPNs so broadcasts leave every real LAN/Wi-Fi NIC)
+    let mut sockets: Vec<(Arc<UdpSocket>, Vec<Ipv4Addr>)> =
+        vec![(Arc::clone(&primary), all_broadcasts)];
+
+    for iface in &lan_ifaces {
+        if let Ok(if_sock) = create_udp_socket(iface.ip, 0) {
+            sockets.push((
+                Arc::new(if_sock),
+                vec![iface.broadcast, Ipv4Addr::BROADCAST],
+            ));
+        }
+    }
+
+    let (tx, mut rx) = mpsc::channel::<Neighbor>(64);
+    let mut listener_handles = Vec::with_capacity(sockets.len());
+
+    // Spawn lightweight receiver task per socket
+    for (sock, _) in &sockets {
+        let sock_clone = Arc::clone(sock);
+        let tx_clone = tx.clone();
+        listener_handles.push(tokio::spawn(async move {
+            let mut buf = vec![0u8; 2048];
+            while let Ok((len, src)) = sock_clone.recv_from(&mut buf).await {
+                if let Some(neighbor) = parse_mndp_packet(&buf[..len], src.ip()) {
+                    if tx_clone.send(neighbor).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        }));
+    }
+    drop(tx);
+
+    // Send probes multiple times during the scan window because RouterOS adds random 0..3s jitter
+    send_probes(&sockets).await;
+
+    let total_ms = timeout_ms.max(2500);
+    let start = Instant::now();
+    let deadline = start + Duration::from_millis(total_ms);
+    let probe_2_at = start + Duration::from_millis(700);
+    let probe_3_at = start + Duration::from_millis(1600);
+    let mut sent_2 = false;
+    let mut sent_3 = false;
 
     let mut found: HashMap<String, Neighbor> = HashMap::new();
-    let mut buf = vec![0u8; 2048];
 
     loop {
         let now = Instant::now();
@@ -174,43 +250,48 @@ pub async fn discover_neighbors(timeout_ms: u64) -> Result<Vec<Neighbor>, String
             break;
         }
 
-        if !sent_second && now >= second_probe_at {
-            sent_second = true;
-            for bcast in &broadcasts {
-                let target = SocketAddr::V4(SocketAddrV4::new(*bcast, MNDP_PORT));
-                let _ = socket.send_to(&probe, target).await;
-            }
+        if !sent_2 && now >= probe_2_at {
+            sent_2 = true;
+            send_probes(&sockets).await;
+        } else if !sent_3 && now >= probe_3_at {
+            sent_3 = true;
+            send_probes(&sockets).await;
         }
 
         let remaining = deadline.saturating_duration_since(now);
-        let wait_step = remaining.min(Duration::from_millis(200));
+        let wait_step = remaining.min(Duration::from_millis(180));
 
         tokio::select! {
-            recv_res = socket.recv_from(&mut buf) => {
-                if let Ok((len, src)) = recv_res {
-                    if let Some(neighbor) = parse_mndp_packet(&buf[..len], src.ip()) {
+            maybe_neighbor = rx.recv() => {
+                match maybe_neighbor {
+                    Some(neighbor) => {
                         let key = if !neighbor.mac.is_empty() {
                             neighbor.mac.clone()
                         } else {
                             neighbor.ip.clone()
                         };
-                        found.entry(key).and_modify(|existing| {
-                            // Prefer non-empty IP or richer packet fields
-                            if existing.ip == "0.0.0.0" && neighbor.ip != "0.0.0.0" {
-                                existing.ip = neighbor.ip.clone();
+                        let is_new_or_better = match found.get(&key) {
+                            None => true,
+                            Some(existing) => {
+                                (existing.ip == "0.0.0.0" && neighbor.ip != "0.0.0.0")
+                                    || (existing.board.is_empty() && !neighbor.board.is_empty())
+                                    || (existing.version.is_empty() && !neighbor.version.is_empty())
                             }
-                            if existing.board.is_empty() && !neighbor.board.is_empty() {
-                                existing.board = neighbor.board.clone();
-                            }
-                            if existing.version.is_empty() && !neighbor.version.is_empty() {
-                                existing.version = neighbor.version.clone();
-                            }
-                        }).or_insert(neighbor);
+                        };
+                        if is_new_or_better {
+                            on_found(&neighbor);
+                            found.insert(key, neighbor);
+                        }
                     }
+                    None => break,
                 }
             }
             _ = sleep(wait_step) => {}
         }
+    }
+
+    for handle in listener_handles {
+        handle.abort();
     }
 
     let mut list: Vec<Neighbor> = found.into_values().collect();
@@ -250,5 +331,16 @@ mod tests {
         assert_eq!(parsed.version, "6.48.6");
         assert_eq!(parsed.board, "hAP lite");
         assert_eq!(parsed.ip, "192.168.88.1");
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn live_mndp_discovery_smoke_test() {
+        let found = discover_neighbors_with_callback(3500, |n| {
+            println!("LIVE FOUND: {} ({}) MAC={} Board={} ROS={}", n.identity, n.ip, n.mac, n.board, n.version);
+        })
+        .await
+        .expect("MNDP scan should not error");
+        println!("Total live neighbors found: {}", found.len());
     }
 }

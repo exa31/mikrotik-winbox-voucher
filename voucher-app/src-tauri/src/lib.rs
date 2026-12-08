@@ -8,7 +8,7 @@ use models::*;
 use rand::Rng;
 use ros_api::{ActiveSession, RouterCredentials};
 use std::path::PathBuf;
-use tauri::{Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Mutex;
 
 pub struct AppState {
@@ -151,8 +151,11 @@ fn generate_random_code(len: usize, char_type: &str) -> String {
 }
 
 #[tauri::command]
-async fn scan_neighbors(timeout_ms: Option<u64>) -> Result<Vec<Neighbor>, String> {
-    mndp::discover_neighbors(timeout_ms.unwrap_or(1800)).await
+async fn scan_neighbors(app: AppHandle, timeout_ms: Option<u64>) -> Result<Vec<Neighbor>, String> {
+    mndp::discover_neighbors_with_callback(timeout_ms.unwrap_or(3500), |neighbor| {
+        let _ = app.emit("mndp-neighbor", neighbor);
+    })
+    .await
 }
 
 #[tauri::command]

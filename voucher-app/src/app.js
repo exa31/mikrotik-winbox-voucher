@@ -222,10 +222,42 @@ async function initApp() {
   document.getElementById('trial-config-form').addEventListener('submit', handleSaveTrialConfig);
   document.getElementById('btn-reset-trial').addEventListener('click', handleResetTrial);
 
+  // Live MNDP stream listener (neighbors appear immediately as UDP packets arrive)
+  if (window.__TAURI__?.event?.listen) {
+    window.__TAURI__.event.listen('mndp-neighbor', (event) => {
+      const n = event.payload;
+      if (!n) return;
+      mergeLiveNeighbor(n);
+    });
+  }
+
   // Startup: pre-fill saved config/routers & immediately detect MikroTik neighbors via MNDP
   await prefillCredentials();
   await loadSavedRouters();
   await scanNeighbors(false);
+}
+
+function mergeLiveNeighbor(neighbor) {
+  const key = neighbor.mac || neighbor.ip;
+  const idx = state.neighbors.findIndex((x) => (x.mac || x.ip) === key);
+  if (idx >= 0) {
+    state.neighbors[idx] = neighbor;
+  } else {
+    state.neighbors.push(neighbor);
+    state.neighbors.sort((a, b) => (a.identity || '').localeCompare(b.identity || ''));
+  }
+
+  document.getElementById('wb-neighbors-count').textContent = state.neighbors.length;
+  const pill = document.getElementById('wb-detect-pill');
+  pill.className = 'detect-pill found';
+  pill.innerHTML = `<span>●</span><span id="wb-detect-pill-text">Terdeteksi ${state.neighbors.length} MikroTik</span>`;
+
+  const hostEl = document.getElementById('wb-host');
+  if (!hostEl.value.trim() && neighbor.ip) {
+    hostEl.value = neighbor.ip;
+  }
+  renderNeighborsTable();
+  updateNeighborsDatalist();
 }
 
 function togglePasswordVisibility() {
@@ -270,14 +302,13 @@ async function scanNeighbors(manual = false) {
   `;
 
   try {
-    const neighbors = await invoke('scan_neighbors', { timeoutMs: 1800 });
+    const neighbors = await invoke('scan_neighbors', { timeoutMs: 3500 });
     state.neighbors = Array.isArray(neighbors) ? neighbors : [];
     document.getElementById('wb-neighbors-count').textContent = state.neighbors.length;
 
     if (state.neighbors.length > 0) {
       pill.className = 'detect-pill found';
       pill.innerHTML = `<span>●</span><span id="wb-detect-pill-text">Terdeteksi ${state.neighbors.length} MikroTik</span>`;
-      // Auto-fill host only if input is still empty
       const hostEl = document.getElementById('wb-host');
       if (!hostEl.value.trim()) {
         hostEl.value = state.neighbors[0].ip;
@@ -286,7 +317,7 @@ async function scanNeighbors(manual = false) {
     } else {
       pill.className = 'detect-pill empty';
       pill.innerHTML = `<span>○</span><span id="wb-detect-pill-text">Tidak terdeteksi via MNDP (input IP manual)</span>`;
-      if (manual) showToast('Tidak ada MikroTik terdeteksi via MNDP. Anda bisa input IP manual.', 'error');
+      if (manual) showToast('Tidak ada MikroTik terdeteksi. Cek izin Local Network di macOS atau isi IP manual.', 'error');
     }
 
     renderNeighborsTable();
@@ -307,7 +338,7 @@ function renderNeighborsTable() {
       <tr>
         <td colspan="8" class="table-empty">
           Tidak ada perangkat MikroTik terdeteksi melalui MNDP (UDP 5678).<br>
-          <span style="font-size: 12px;">Pastikan laptop terhubung ke jaringan MikroTik atau masukkan Alamat IP router secara manual di atas.</span>
+          <span style="font-size: 12px;">Pastikan laptop di jaringan yang sama dengan MikroTik. Di macOS, cek <strong>System Settings → Privacy &amp; Security → Local Network</strong> agar izin aplikasi ini aktif, atau masukkan IP router manual di atas.</span>
         </td>
       </tr>
     `;
