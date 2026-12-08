@@ -164,14 +164,23 @@ pub fn parse_mndp_packet(data: &[u8], src_ip: IpAddr) -> Option<Neighbor> {
     Some(info)
 }
 
-async fn send_probes(sockets: &[(Arc<UdpSocket>, Vec<Ipv4Addr>)]) {
+async fn send_probes(sockets: &[(Arc<UdpSocket>, Vec<Ipv4Addr>)]) -> (usize, Option<String>) {
+    let mut sent_ok = 0usize;
+    let mut last_err: Option<String> = None;
     for (sock, targets) in sockets {
         for bcast in targets {
             let dst = SocketAddr::V4(SocketAddrV4::new(*bcast, MNDP_PORT));
-            let _ = sock.send_to(&PROBE_CLASSIC, dst).await;
-            let _ = sock.send_to(&PROBE_WINBOX4, dst).await;
+            match sock.send_to(&PROBE_CLASSIC, dst).await {
+                Ok(_) => sent_ok += 1,
+                Err(e) => last_err = Some(e.to_string()),
+            }
+            match sock.send_to(&PROBE_WINBOX4, dst).await {
+                Ok(_) => sent_ok += 1,
+                Err(e) => last_err = Some(e.to_string()),
+            }
         }
     }
+    (sent_ok, last_err)
 }
 
 /// Broadcast MNDP discovery probes on UDP 5678 across all active LAN interfaces
@@ -232,7 +241,7 @@ where
     drop(tx);
 
     // Send probes multiple times during the scan window because RouterOS adds random 0..3s jitter
-    send_probes(&sockets).await;
+    let (mut total_sent, mut last_send_err) = send_probes(&sockets).await;
 
     let total_ms = timeout_ms.max(2500);
     let start = Instant::now();
@@ -252,10 +261,18 @@ where
 
         if !sent_2 && now >= probe_2_at {
             sent_2 = true;
-            send_probes(&sockets).await;
+            let (s, e) = send_probes(&sockets).await;
+            total_sent += s;
+            if e.is_some() {
+                last_send_err = e;
+            }
         } else if !sent_3 && now >= probe_3_at {
             sent_3 = true;
-            send_probes(&sockets).await;
+            let (s, e) = send_probes(&sockets).await;
+            total_sent += s;
+            if e.is_some() {
+                last_send_err = e;
+            }
         }
 
         let remaining = deadline.saturating_duration_since(now);
@@ -296,6 +313,15 @@ where
 
     let mut list: Vec<Neighbor> = found.into_values().collect();
     list.sort_by(|a, b| a.identity.cmp(&b.identity).then_with(|| a.ip.cmp(&b.ip)));
+
+    if list.is_empty() && total_sent == 0 {
+        if let Some(err) = last_send_err {
+            return Err(format!(
+                "Akses broadcast jaringan lokal diblokir OS ({err}). Di macOS, aktifkan izin di System Settings → Privacy & Security → Local Network lalu buka ulang aplikasi."
+            ));
+        }
+    }
+
     Ok(list)
 }
 
