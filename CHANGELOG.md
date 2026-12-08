@@ -1,3 +1,10 @@
+## [1.0.2](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.0.1...v1.0.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **macos:** enable ad-hoc code signing for Local Network MNDP permission and surface OS send errors ([3a96dd5](https://github.com/exa31/mikrotik-winbox-voucher/commit/3a96dd5f93120958cd65a7f87714e47b7fb6aeb4))
+
 ## [1.0.1](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.0.0...v1.0.1) (2026-12-08)
 
 
