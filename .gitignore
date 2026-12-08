@@ -1,22 +1,30 @@
-# Operating System
+# Operating System & IDE
 .DS_Store
 Thumbs.db
+.vscode/
 
-# Large Disk Images (>100MB blocked by GitHub)
+# Large Disk Images & Local Lab VMs
 *.img
 *.iso
 *.qcow2
 *.vmdk
 *.vdi
-MikroTik-CHR-7.24.5.utm/Data/*.img
+MikroTik-CHR-7.24.5.utm/
 
-# Local Configuration & Credentials
+# Local Credentials, Saved Routers & Experimental Backends
 voucher-app/config.json
+voucher-app/saved_routers.json
+payment-backend/
 
-# Node & Build artifacts
-node_modules/
+# Generated Archives & Build Artifacts
+hotspot-theme.zip
 dist/
+node_modules/
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Rust & Tauri Build Artifacts
+target/
+voucher-app/src-tauri/gen/

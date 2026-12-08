@@ -1,96 +1,99 @@
-# 🌐 MikroTik Hotspot Free Trial 5 Menit / Hari
-### Modern Glassmorphism Captive Portal & Realtime Status Dashboard
+# MikroTik WinBox Voucher Suite (Desktop App + Hotspot Theme)
 
-Template portal hotspot MikroTik modern dengan fitur **Free Trial 1-Klik (5 menit per hari, auto-reset tiap 24 jam)** serta dashboard telemetri status koneksi setelah login (hitung mundur detik sisa waktu, pemakaian kuota data, dan pintas akses web).
+Paket lengkap **all-in-one** untuk admin jaringan RT/RW Net, kafe, kos, atau kantor yang ingin mengelola **Hotspot & Voucher MikroTik secara langsung (tanpa payment gateway)**:
 
----
-
-## 📸 Fitur Utama
-
-- 🚀 **1-Klik Free Trial:** Pengguna cukup menekan tombol klaim untuk langsung online tanpa ribet registrasi atau input voucher.
-- ⏱️ **Proteksi Reset 24 Jam:** Pembatasan 5 menit per hari dihitung otomatis oleh RouterOS berbasis physical MAC address perangkat pengguna.
-- 🎫 **Dukungan Dual-Login:** Tetap mendukung login akun member / kode voucher bagi pengguna berbayar.
-- ✨ **Desain Modern Glassmorphism:** Tampilan gelap (*Dark Mode*) elegan dengan aksen neon cyan-indigo, ambient glow, serta font *Plus Jakarta Sans*.
-- 📊 **Realtime Telemetry Dashboard (`status.html`):**
-  - Live countdown timer detik (sisa waktu trial).
-  - Indikator denyut hijau koneksi aktif (*Pulsing Beacon*).
-  - Penghitung data live (Download & Upload).
-  - Tampilan IP address dan MAC address klien.
-  - Pintasan cepat (Google, Speedtest, YouTube) & tombol putus sesi (*Log Out*).
-- 📱 **Universal CNA Compatibility:** Menggunakan *relative URL* (`/login`, `/status`, `/logout`) sehingga pop-up otomatis di Android dan Apple iOS (*Captive Network Assistant*) berjalan mulus tanpa kendala resolusi DNS.
+1. **`voucher-app/` — Aplikasi Desktop Native (Rust + Tauri v2)**
+   Aplikasi admin bergaya **WinBox** yang super ringan (~11 MB, tanpa Electron/Node.js) dengan alur:
+   **Deteksi otomatis MikroTik (MNDP) → Login RouterOS API → Kelola Hotspot, Paket, Voucher, Cetak & Sesi Online**.
+2. **`hotspot-theme/` — Tema Captive Portal MikroTik**
+   Halaman login & dashboard status bergaya *dark glassmorphism* yang mendukung **Login Kode Voucher / Member** sekaligus **Free Trial 1-Klik (reset otomatis 24 jam)**.
 
 ---
 
-## 📁 Struktur Direktori
+## Kompatibilitas MikroTik RouterOS
 
-```text
-trial-user/
-├── hotspot-theme/                  # Direktori template portal MikroTik
-│   ├── login.html                  # Halaman captive portal login & klaim free trial
-│   ├── status.html                 # Halaman dashboard setelah berhasil login
-│   ├── alogin.html                 # Halaman transisi animasi saat otorisasi
-│   ├── logout.html                 # Halaman ringkasan pemakaian sesi & re-login
-│   ├── error.html                  # Halaman penanganan error hotspot
-│   ├── errors.txt                  # Kamus terjemahan pesan error MikroTik
-│   ├── md5.js                      # Algoritma enkripsi CHAP MD5 MikroTik
-│   ├── preview.html                # Preview interaktif untuk dibuka di browser Mac
-│   └── css/
-│       └── style.css               # Styling tema glassmorphism & animasi
-│
-├── hotspot-theme.zip               # File arsip siap drag-and-drop ke Winbox
-├── voucher-app/                    # Web App Pengelola Voucher MikroTik (Node.js)
-│   ├── server.js                   # Backend proxy REST API MikroTik (Zero dependency)
-│   └── public/                     # Frontend dashboard (HTML, CSS, JS)
-│       ├── index.html              # UI dashboard & generator voucher
-│       ├── style.css               # Desain glassmorphism & print template
-│       └── app.js                  # Logika interaktif & telemetri
-├── chr-7.24.5-arm64 3.img          # Master disk image MikroTik CHR v7.24.5 ARM64
-└── MikroTik-CHR-7.24.5.utm         # Bundle VM UTM untuk simulasi lokal di macOS
-```
+Paket ini telah diuji langsung dan kompatibel dengan **RouterOS v6 maupun v7**:
+
+| Versi RouterOS | Perangkat Uji | Status | Catatan |
+| :--- | :--- | :--- | :--- |
+| **RouterOS v6.48.6 (long-term)** | MikroTik **hAP lite** (RB941-2nD, 16MB flash) | Teruji & Lancar | Upload theme ke `flash/hotspot`, Binary API port `8728` |
+| **RouterOS v7.24.5** | MikroTik **CHR** (Cloud Hosted Router ARM64) | Teruji & Lancar | Upload theme ke `hotspot`, Binary API port `8728` |
+| **RouterOS v6.43+ & v7.x** | hAP ac/ax, hEX RB750Gr3, RB4011, CCR, dll. | Didukung | Login plaintext RouterOS Binary API (`8728`) |
+| **RouterOS v6 (< 6.43)** | RouterOS v6 lawas | Didukung | Otomatis fallback ke MD5 challenge-response `/login` |
+
+> **Prasyarat di Router MikroTik:**
+> - Service **API** aktif di port default `8728` (`/ip service enable api`).
+> - Akun admin RouterOS memiliki izin `read` dan `write` (atau grup `full`).
+> - Untuk auto-discovery daftar router di jaringan lokal, pastikan **MNDP** aktif (`/ip neighbor discovery-settings`).
 
 ---
 
-## ⚡ Web App Pengelola Voucher (Voucher Manager)
+## Download Paket Rilis (1 Paket Lengkap)
 
-Aplikasi web modern yang terhubung langsung ke MikroTik RouterOS (REST API) untuk mengelola voucher hotspot secara visual:
+Setiap rilis di halaman **[GitHub Releases](../../releases)** menyediakan paket lengkap yang dibangun otomatis oleh CI/CD:
 
-- 🎫 **Batch Generator:** Buat 1 hingga 50 voucher sekaligus dengan format kustom (panjang kode, prefix `WIFI-`, PIN angka, atau alfanumerik).
-- ⏱️ **Preset Kuota & Durasi:** Pilih profil kecepatan (`5M/5M`), batas waktu (`5m`, `1h`, `3h`, `1d`, `7d`), dan batas kuota (`500MB` - `5GB`).
-- 🖨️ **Cetak Voucher Fisik:** Format kartu cetak siap gunting (A4 / Thermal) dilengkapi QR Code/SSID untuk pelanggan kafe / RT RW Net.
-- 👥 **Live Active Users:** Pantau pengguna yang sedang terhubung dan tombol *Kick* untuk memutuskan sesi secara instan.
-- ⚡ **1-Klik Reset Trial:** Bersihkan riwayat user trial untuk testing berulang kali.
+- **macOS (Apple Silicon `aarch64` & Intel `x64`)**: `*.dmg`
+- **Windows (`x64`)**: `*-setup.exe` (NSIS) & `*.msi`
+- **Linux (`x64`)**: `*.deb` & `*.rpm`
+- **MikroTik Hotspot Theme**: `mikrotik-hotspot-theme-vX.Y.Z.zip`
 
-### Cara Menjalankan Web App:
+> **Catatan macOS (Unsigned Open-Source Build):**
+> Jika macOS menampilkan peringatan *"app is damaged / unidentified developer"*, jalankan sekali di Terminal:
+> ```bash
+> xattr -cr "/Applications/MikroTik WinBox Voucher.app"
+> ```
+
+---
+
+## Alur & Fitur Aplikasi Desktop (`voucher-app/`)
+
+### Tahap 1 — WinBox Discovery & Login
+- Saat dibuka, mesin **Rust MNDP Scanner** langsung memindai UDP port `5678` di semua interface jaringan lokal.
+- Router MikroTik yang terdeteksi muncul di tabel **Neighbors (MNDP)** lengkap dengan IP, MAC, Identity, versi RouterOS, Board, Interface, dan Uptime.
+- Klik baris untuk mengisi IP otomatis, **klik ganda** untuk langsung Connect, atau simpan profil di tab **Saved Routers**.
+- Koneksi menggunakan **RouterOS Binary API (TCP `8728`) persisten** dengan auto-reconnect — jauh lebih cepat dibandingkan HTTP/REST polling.
+
+### Tahap 2 — Workspace Admin Hotspot & Voucher *(tampil setelah login berhasil)*
+- **Hotspot & Overview**: Daftar Hotspot Server (`/ip/hotspot`), portal/DNS, telemetri real-time CPU/RAM/Uptime, dan daftar pengguna online.
+- **Daftar Voucher**: Cari & filter (paket, belum dipakai, sudah dipakai, trial), tombol **Salin** sekali klik untuk langsung diberikan ke pelanggan, hapus satuan/massal, serta generator batch **1–100 voucher** sekaligus.
+- **Pengguna Online**: Monitor sesi aktif (`/ip/hotspot/active`) lengkap dengan download/upload, sisa waktu, dan tombol **Kick**.
+- **Paket / User Profile**: Buat dan hapus profil kecepatan (`rate-limit`, `shared-users`, `session-timeout`).
+- **Cetak Voucher**: Format siap cetak **A4 Grid (3 kolom)** atau **Thermal Struk (58mm/80mm)** — cetak langsung ke printer atau simpan PDF.
+- **Free Trial Controller**: Aktifkan/nonaktifkan trial bawaan MikroTik, atur durasi/cooldown/bandwidth, dan reset riwayat `T-*`.
+
+---
+
+## Panduan Pasang Tema Hotspot di MikroTik (`hotspot-theme/`)
+
+### 1. Upload File Tema ke Router
+
+**Cara A — Drag & Drop via WinBox:**
+1. Ekstrak `mikrotik-hotspot-theme-vX.Y.Z.zip` (atau gunakan folder `hotspot-theme/` dari repo ini).
+2. Buka WinBox → menu **Files**.
+3. Drag & drop seluruh isi folder `hotspot-theme/` ke:
+   - **`flash/hotspot/`** → untuk router dengan storage 16MB (seperti **hAP lite**, **hEX**, dll.).
+   - **`hotspot/`** → untuk router tanpa folder `flash` (CHR, RB4011, CCR, dll.).
+
+**Cara B — Otomatis via Script FTP (`upload_to_mikrotik.py`):**
 ```bash
-cd voucher-app
-node server.js
+# Contoh untuk router dengan folder flash (misal hAP lite RouterOS 6.48.6)
+python3 upload_to_mikrotik.py --host 192.168.88.1 --user admin --password PASSWORD_ANDA --target flash/hotspot
+
+# Contoh untuk router tanpa folder flash (misal CHR RouterOS 7.24.5)
+python3 upload_to_mikrotik.py --host 192.168.88.1 --user admin --password PASSWORD_ANDA --target hotspot
 ```
-Lalu buka di browser: **http://localhost:3000**
 
----
-
-## 🚀 Panduan Deploy ke MikroTik Fisik
-
-Cocok untuk semua router fisik MikroTik (**hAP lite, hAP ac/ax, Hex RB750Gr3, RB4011, CCR, dll.**) dengan RouterOS v6 maupun v7.
-
-### Langkah 1: Upload File Tema ke Router
-1. Buka **Winbox**, login ke router MikroTik fisik Anda.
-2. Di menu navigasi sebelah kiri, buka menu **`Files`**.
-3. Buka folder `hotspot-theme` di komputer Anda, lalu **Drag & Drop** seluruh isinya ke jendela **Files** di Winbox:
-   * **Router dengan folder `flash`** (storage 16MB seperti hAP lite / Hex): Letakkan di dalam folder `flash/hotspot/`.
-   * **Router tanpa folder `flash`**: Letakkan di dalam folder `hotspot/`.
-
----
-
-### Langkah 2: Konfigurasi Script Hotspot di Terminal
-Buka menu **`New Terminal`** di Winbox router fisik Anda, lalu copy-paste perintah berikut:
+### 2. Konfigurasi RouterOS (Terminal WinBox)
 
 ```routeros
-# 1. Buat profil kecepatan khusus pengguna Free Trial (5 Mbps)
+# 1. Pastikan service API aktif untuk WinBox Voucher App (port 8728)
+/ip service set api disabled=no port=8728
+
+# 2. (Opsional) Buat profil kecepatan untuk Free Trial
 /ip hotspot user profile
 add name=trial-5min rate-limit=5M/5M shared-users=1 status-autorefresh=1m
 
-# 2. Aktifkan Free Trial 5 Menit & Reset Tiap 24 Jam di Server Profile Hotspot
+# 3. Arahkan Hotspot Server Profile ke folder tema & aktifkan login voucher + trial
 /ip hotspot profile
 set [find default=yes] \
     login-by=cookie,http-chap,trial \
@@ -100,60 +103,64 @@ set [find default=yes] \
     html-directory=hotspot
 ```
 
-> **Catatan Penting:**  
-> Jika pada Langkah 1 file diunggah ke dalam `flash/hotspot`, ubah baris terakhir menjadi:  
-> `html-directory=flash/hotspot`
+> Jika file diunggah ke `flash/hotspot` (seperti di **hAP lite**), ubah baris terakhir menjadi `html-directory=flash/hotspot`.
 
 ---
 
-## 💻 Panduan Simulasi Lokal (UTM di macOS)
+## Struktur Repositori
 
-Proyek ini sudah dilengkapi VM lokal berbasis UTM & QEMU aarch64 yang dikonfigurasi khusus untuk Apple Silicon (M1/M2/M3/M4).
-
-### Kontrol VM via Terminal Mac
-
-* **Mengecek Status VM:**
-  ```bash
-  /Applications/UTM.app/Contents/MacOS/utmctl status "MikroTik CHR 7.24.5"
-  ```
-* **Menyalakan VM:**
-  ```bash
-  /Applications/UTM.app/Contents/MacOS/utmctl start "MikroTik CHR 7.24.5"
-  ```
-* **Mematikan VM:**
-  ```bash
-  /Applications/UTM.app/Contents/MacOS/utmctl stop "MikroTik CHR 7.24.5"
-  ```
-
-### Mengakses Portal Simulasi
-
-1. **Pratinjau Desain Statis (Offline):**  
-   Buka file `hotspot-theme/preview.html` langsung di browser Mac Anda untuk melihat simulator login, status countdown, dan logout.
-2. **Akses Live Portal RouterOS:**  
-   Buka URL berikut di browser Mac Anda saat VM sedang berjalan:  
-   👉 **http://192.168.64.2/login**
-
----
-
-## 🛠️ Cheatsheet & Troubleshooting MikroTik
-
-### 1. Reset Kuota Trial untuk Pengujian Berulang Kali
-Jika Anda sedang menguji coba dan tidak ingin menunggu 24 jam untuk klaim trial lagi, jalankan perintah ini di Terminal MikroTik:
-```routeros
-/ip hotspot user remove [find name~"T-"]
-```
-
-### 2. Memantau Pengguna yang Sedang Aktif
-```routeros
-/ip hotspot active print
-```
-
-### 3. Membuat Akun Member / Voucher Tambahan
-```routeros
-/ip hotspot user add name=vip1 password=123 profile=default comment="Akun Member"
+```text
+.
+├── voucher-app/                # Aplikasi Desktop Admin (Rust + Tauri v2)
+│   ├── src/                    # Frontend statis ringan (HTML, CSS, JS)
+│   └── src-tauri/              # Backend Rust (MNDP UDP 5678, RouterOS API TCP 8728)
+├── hotspot-theme/              # Template Captive Portal MikroTik (v6 & v7)
+│   ├── login.html              # Halaman login voucher/member + 1-klik Free Trial
+│   ├── status.html             # Dashboard status & live countdown
+│   ├── alogin.html / logout.html / error.html / errors.txt / md5.js
+│   └── css/style.css
+├── upload_to_mikrotik.py       # Script opsional upload tema ke router via FTP
+├── scripts/                    # Script sinkronisasi versi & packaging release
+├── .releaserc.json             # Konfigurasi Semantic Release
+└── .github/workflows/          # CI test & Release cross-platform otomatis
 ```
 
 ---
 
-## 📄 Lisensi
-Dilisensikan bebas untuk digunakan, dimodifikasi, dan disebarluaskan untuk kebutuhan jaringan RT/RW Net, kafe, kantor, atau lab simulasi.
+## Build dari Source (Development)
+
+Pastikan toolchain **Rust (`cargo`)** sudah terpasang:
+
+```bash
+# Jalankan unit test backend Rust (MNDP parser & RouterOS length encoder)
+cd voucher-app/src-tauri
+cargo test
+
+# Jalankan aplikasi desktop langsung
+cargo run
+
+# Build binary release (~11 MB)
+cargo build --release
+```
+
+---
+
+## CI/CD & Semantic Release
+
+Repositori ini menggunakan **GitHub Actions + Semantic Release** berbasis [Conventional Commits](https://www.conventionalcommits.org/):
+
+- `fix: ...` → rilis **Patch** (`v1.0.x`)
+- `feat: ...` → rilis **Minor** (`v1.x.0`)
+- `feat!: ...` atau footer `BREAKING CHANGE:` → rilis **Major** (`vX.0.0`)
+
+Setiap push ke branch `main` dengan commit yang memicu rilis akan otomatis:
+1. Menjalankan validasi frontend & `cargo test`.
+2. Menentukan versi SemVer baru, memperbarui `CHANGELOG.md`, `Cargo.toml`, dan `tauri.conf.json`.
+3. Mengemas `mikrotik-hotspot-theme-vX.Y.Z.zip` dan membuat **GitHub Release**.
+4. Membangun installer desktop Tauri v2 untuk **macOS (arm64 & x64)**, **Windows (NSIS & MSI)**, dan **Linux (DEB & RPM)** lalu mengunggah semuanya ke rilis tersebut.
+
+---
+
+## Lisensi
+
+Bebas digunakan dan dimodifikasi untuk kebutuhan jaringan RT/RW Net, kafe, kos, kantor, atau lab pembelajaran MikroTik.

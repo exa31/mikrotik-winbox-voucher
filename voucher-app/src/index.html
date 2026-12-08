@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MikroTik WinBox — Hotspot & Voucher Admin</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <!-- Subtle Ambient Background -->
+  <div class="bg-ambient" aria-hidden="true">
+    <div class="glow-orb-1"></div>
+    <div class="glow-orb-2"></div>
+  </div>
+
+  <!-- ======================================================================
+       STAGE 1: WINBOX DISCOVERY & LOGIN SCREEN
+       App always starts here: Detect MikroTik -> Pick/Input -> Login
+       ====================================================================== -->
+  <main id="view-winbox" class="winbox-stage">
+    <section class="winbox-window" aria-labelledby="winbox-heading">
+      <!-- Titlebar -->
+      <header class="winbox-titlebar">
+        <div class="winbox-titlebar-left">
+          <div class="winbox-logo-badge" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+              <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+              <circle cx="12" cy="19.5" r="1.2" fill="currentColor"></circle>
+            </svg>
+          </div>
+          <div>
+            <h1 id="winbox-heading" class="winbox-app-title">MikroTik WinBox Connect</h1>
+            <p class="winbox-app-subtitle">Deteksi perangkat MikroTik, login RouterOS API, lalu kelola Hotspot &amp; Voucher</p>
+          </div>
+        </div>
+        <div class="winbox-titlebar-right">
+          <span class="winbox-engine-pill">Rust Native Engine</span>
+          <span id="wb-detect-pill" class="detect-pill scanning">
+            <span class="spinner-inline"></span>
+            <span id="wb-detect-pill-text">Memindai jaringan...</span>
+          </span>
+        </div>
+      </header>
+
+      <div class="winbox-body">
+        <!-- Inline Connection Alert -->
+        <div id="winbox-alert" class="winbox-alert" role="alert" hidden></div>
+
+        <!-- Login Form -->
+        <form id="winbox-form" novalidate>
+          <div class="winbox-form-grid">
+            <div class="winbox-field-group">
+              <label class="winbox-label" for="wb-host">
+                <span>Connect To</span>
+                <span class="winbox-label-hint">IP Address / Host</span>
+              </label>
+              <div class="winbox-input-wrapper">
+                <input type="text" id="wb-host" class="winbox-input has-action" placeholder="192.168.88.1"
+                  required autocomplete="off" list="detected-neighbors-list">
+                <datalist id="detected-neighbors-list"></datalist>
+                <button type="button" class="winbox-input-action-btn" id="btn-quick-fill"
+                  title="Isi otomatis dengan MikroTik pertama yang terdeteksi">
+                  Auto
+                </button>
+              </div>
+            </div>
+
+            <div class="winbox-field-group">
+              <label class="winbox-label" for="wb-port">
+                <span>Port</span>
+                <span class="winbox-label-hint">API</span>
+              </label>
+              <input type="number" id="wb-port" class="winbox-input" value="8728" min="1" max="65535" required>
+            </div>
+
+            <div class="winbox-field-group">
+              <label class="winbox-label" for="wb-user">Login</label>
+              <input type="text" id="wb-user" class="winbox-input" placeholder="admin" value="admin" required
+                autocomplete="username">
+            </div>
+
+            <div class="winbox-field-group">
+              <label class="winbox-label" for="wb-pass">Password</label>
+              <div class="winbox-input-wrapper">
+                <input type="password" id="wb-pass" class="winbox-input has-action" placeholder="Password RouterOS"
+                  autocomplete="current-password">
+                <button type="button" class="winbox-input-action-btn" id="btn-toggle-pass"
+                  aria-label="Tampilkan atau sembunyikan password" title="Lihat Password">
+                  Lihat
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="winbox-actions-bar">
+            <div class="winbox-checkbox-options">
+              <label class="winbox-checkbox-label">
+                <input type="checkbox" id="wb-keep-pass" checked>
+                <span>Keep Password</span>
+              </label>
+              <label class="winbox-checkbox-label">
+                <input type="checkbox" id="wb-save-profile" checked>
+                <span>Simpan ke Daftar Router</span>
+              </label>
+            </div>
+
+            <div class="winbox-buttons-group">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-scan-neighbors">
+                <span id="wb-scan-icon" aria-hidden="true">&#x21BB;</span>
+                <span>Pindai Ulang (MNDP)</span>
+              </button>
+              <button type="submit" class="btn btn-winbox-connect" id="btn-winbox-connect">
+                <span id="wb-connect-icon" aria-hidden="true">&#x26A1;</span>
+                <span id="wb-connect-text">Connect</span>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Discovery & Saved Routers Tabs -->
+        <div class="winbox-tabs-container">
+          <div class="winbox-tab-bar">
+            <div class="winbox-tablist" role="tablist" aria-label="Sumber daftar router MikroTik">
+              <button type="button" role="tab" id="wb-tab-neighbors" class="winbox-tab-btn" aria-selected="true"
+                data-wb-panel="wb-panel-neighbors">
+                <span>Neighbors (MNDP)</span>
+                <span class="winbox-badge" id="wb-neighbors-count">0</span>
+              </button>
+              <button type="button" role="tab" id="wb-tab-saved" class="winbox-tab-btn" aria-selected="false"
+                data-wb-panel="wb-panel-saved">
+                <span>Saved Routers</span>
+                <span class="winbox-badge" id="wb-saved-count">0</span>
+              </button>
+            </div>
+            <p class="winbox-hint-tip">Klik baris untuk isi IP &bull; Klik ganda untuk langsung Connect</p>
+          </div>
+
+          <!-- Neighbors Panel -->
+          <div id="wb-panel-neighbors" role="tabpanel" aria-labelledby="wb-tab-neighbors">
+            <div class="table-wrapper winbox-table-wrap" tabindex="0" role="region"
+              aria-label="Daftar MikroTik terdeteksi di jaringan lokal">
+              <table class="winbox-table">
+                <thead>
+                  <tr>
+                    <th scope="col">IP Address</th>
+                    <th scope="col">MAC Address</th>
+                    <th scope="col">Identity</th>
+                    <th scope="col">Version</th>
+                    <th scope="col">Board</th>
+                    <th scope="col">Interface</th>
+                    <th scope="col">Uptime</th>
+                    <th scope="col">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="wb-neighbors-tbody">
+                  <tr>
+                    <td colspan="8" class="table-empty">
+                      <div class="scanning-indicator">
+                        <span class="spinner-inline"></span>
+                        <span>Memindai perangkat MikroTik via UDP 5678 (MNDP)...</span>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Saved Routers Panel -->
+          <div id="wb-panel-saved" role="tabpanel" aria-labelledby="wb-tab-saved" hidden>
+            <div class="table-wrapper winbox-table-wrap" tabindex="0" role="region"
+              aria-label="Daftar router tersimpan">
+              <table class="winbox-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Identity / Board</th>
+                    <th scope="col">IP Address</th>
+                    <th scope="col">Port</th>
+                    <th scope="col">Login</th>
+                    <th scope="col">Terakhir Konek</th>
+                    <th scope="col">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="wb-saved-tbody">
+                  <tr>
+                    <td colspan="6" class="table-empty">Belum ada router tersimpan.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================================================================
+       STAGE 2: ADMIN HOTSPOT & VOUCHER WORKSPACE
+       Only shown after successful RouterOS API login
+       ====================================================================== -->
+  <div id="view-workspace" class="workspace-stage" hidden>
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-icon-wrap" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+            <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+            <circle cx="12" cy="19.5" r="1.2" fill="currentColor"></circle>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title" id="ws-router-title">MikroTik Router</h1>
+          <p class="brand-subtitle" id="ws-router-subtitle">RouterOS Hotspot &amp; Voucher Admin</p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="router-status-pill" id="router-status-badge" title="Koneksi TCP RouterOS API aktif">
+          <span class="status-beacon"></span>
+          <span id="router-status-text">Online</span>
+        </div>
+
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-all" title="Muat ulang semua data dari router">
+          &#x21BB; Refresh
+        </button>
+
+        <button type="button" class="btn btn-primary btn-sm" id="btn-open-generate-header">
+          + Buat Voucher
+        </button>
+
+        <button type="button" class="btn btn-danger btn-sm" id="btn-disconnect" title="Putus koneksi & kembali ke WinBox">
+          Ganti Router
+        </button>
+      </div>
+    </header>
+
+    <!-- Workspace Main Body -->
+    <main class="app-container">
+      <!-- Live Stats Overview -->
+      <section class="stats-row" aria-label="Ringkasan status router dan hotspot">
+        <article class="stat-card">
+          <div class="stat-header">
+            <span class="stat-title">Hotspot Server</span>
+            <span class="stat-icon-badge blue" aria-hidden="true">&#x1F4E1;</span>
+          </div>
+          <div class="stat-number" id="stat-hotspot-count">0</div>
+          <div class="stat-desc" id="stat-hotspot-desc">Interface &amp; Profile Hotspot</div>
+        </article>
+
+        <article class="stat-card">
+          <div class="stat-header">
+            <span class="stat-title">Total Voucher</span>
+            <span class="stat-icon-badge cyan" aria-hidden="true">&#x1F3AB;</span>
+          </div>
+          <div class="stat-number" id="stat-total-vouchers">0</div>
+          <div class="stat-desc" id="stat-unused-vouchers">0 belum dipakai</div>
+        </article>
+
+        <article class="stat-card">
+          <div class="stat-header">
+            <span class="stat-title">Online Saat Ini</span>
+            <span class="stat-icon-badge emerald" aria-hidden="true">&#x1F7E2;</span>
+          </div>
+          <div class="stat-number text-emerald" id="stat-online-users">0</div>
+          <div class="stat-desc">Sesi aktif di Hotspot</div>
+        </article>
+
+        <article class="stat-card">
+          <div class="stat-header">
+            <span class="stat-title">CPU &amp; RAM Router</span>
+            <span class="stat-icon-badge purple" aria-hidden="true">&#x2699;</span>
+          </div>
+          <div class="stat-number" id="stat-cpu-load">0%</div>
+          <div class="stat-desc" id="stat-ram-free">Free RAM: -</div>
+        </article>
+
+        <article class="stat-card">
+          <div class="stat-header">
+            <span class="stat-title">Uptime Router</span>
+            <span class="stat-icon-badge amber" aria-hidden="true">&#x23F1;</span>
+          </div>
+          <div class="stat-number stat-number-md" id="stat-uptime">-</div>
+          <div class="stat-desc" id="stat-ros-ver">RouterOS</div>
+        </article>
+      </section>
+
+      <!-- Workspace Navigation Tabs -->
+      <div class="nav-tabs" role="tablist" aria-label="Menu manajemen Hotspot dan Voucher">
+        <button type="button" role="tab" id="tab-btn-hotspot" class="nav-tab-btn" aria-selected="true"
+          data-panel="panel-hotspot">
+          <span>Hotspot &amp; Overview</span>
+          <span class="tab-count" id="count-hotspot">0</span>
+        </button>
+
+        <button type="button" role="tab" id="tab-btn-vouchers" class="nav-tab-btn" aria-selected="false"
+          data-panel="panel-vouchers">
+          <span>Daftar Voucher</span>
+          <span class="tab-count" id="count-vouchers">0</span>
+        </button>
+
+        <button type="button" role="tab" id="tab-btn-active" class="nav-tab-btn" aria-selected="false"
+          data-panel="panel-active">
+          <span>Pengguna Online</span>
+          <span class="tab-count" id="count-active">0</span>
+        </button>
+
+        <button type="button" role="tab" id="tab-btn-profiles" class="nav-tab-btn" aria-selected="false"
+          data-panel="panel-profiles">
+          <span>Paket / Profile</span>
+          <span class="tab-count" id="count-profiles">0</span>
+        </button>
+
+        <button type="button" role="tab" id="tab-btn-print" class="nav-tab-btn" aria-selected="false"
+          data-panel="panel-print">
+          <span>Cetak Voucher</span>
+        </button>
+
+        <button type="button" role="tab" id="tab-btn-trial" class="nav-tab-btn" aria-selected="false"
+          data-panel="panel-trial">
+          <span>Free Trial</span>
+        </button>
+      </div>
+
+      <!-- TAB PANEL 1: HOTSPOT SERVERS & LIVE OVERVIEW -->
+      <section id="panel-hotspot" role="tabpanel" aria-labelledby="tab-btn-hotspot" class="tab-panel">
+        <div class="glass-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Daftar Hotspot Server di MikroTik</h2>
+              <p class="panel-subtitle">Konfigurasi aktif dari <code>/ip/hotspot</code> beserta Server Profile &amp; alamat login portal</p>
+            </div>
+            <div class="panel-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-gen-from-hotspot">+ Buat Voucher</button>
+            </div>
+          </div>
+
+          <div class="table-wrapper" tabindex="0" role="region" aria-label="Daftar Hotspot Server">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Nama Hotspot</th>
+                  <th scope="col">Interface</th>
+                  <th scope="col">Address Pool</th>
+                  <th scope="col">Server Profile</th>
+                  <th scope="col">Portal / DNS</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody id="hotspot-servers-tbody">
+                <tr>
+                  <td colspan="6" class="table-empty">Memuat daftar Hotspot server...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="glass-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Pengguna Sedang Online</h2>
+              <p class="panel-subtitle">Sesi aktif real-time dari <code>/ip/hotspot/active</code></p>
+            </div>
+            <div class="panel-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-overview-active">&#x21BB; Refresh</button>
+            </div>
+          </div>
+
+          <div class="table-wrapper" tabindex="0" role="region" aria-label="Pengguna online saat ini">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Kode / User</th>
+                  <th scope="col">Server</th>
+                  <th scope="col">IP Address</th>
+                  <th scope="col">MAC Address</th>
+                  <th scope="col">Uptime</th>
+                  <th scope="col">Download / Upload</th>
+                  <th scope="col">Sisa Waktu</th>
+                  <th scope="col">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="overview-active-tbody">
+                <tr>
+                  <td colspan="8" class="table-empty">Tidak ada pengguna online.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB PANEL 2: VOUCHERS MANAGER -->
+      <section id="panel-vouchers" role="tabpanel" aria-labelledby="tab-btn-vouchers" class="tab-panel" hidden>
+        <div class="glass-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Manajemen Voucher Hotspot</h2>
+              <p class="panel-subtitle">Buat, salin kode untuk diberikan ke pelanggan, cetak, atau hapus voucher</p>
+            </div>
+            <div class="panel-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-print-selected" hidden>
+                Cetak Terpilih (<span id="selected-print-count">0</span>)
+              </button>
+              <button type="button" class="btn btn-danger btn-sm" id="btn-delete-selected" hidden>
+                Hapus Terpilih (<span id="selected-delete-count">0</span>)
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-gen-from-vouchers">+ Buat Voucher</button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <input type="search" id="voucher-search" class="search-input" placeholder="Cari kode voucher, komentar, atau profil...">
+            <select id="voucher-filter-profile" class="form-select filter-select" aria-label="Filter berdasarkan profil">
+              <option value="all">Semua Paket / Profil</option>
+            </select>
+            <select id="voucher-filter-status" class="form-select filter-select" aria-label="Filter berdasarkan status">
+              <option value="all">Semua Status</option>
+              <option value="unused">Belum Dipakai</option>
+              <option value="used">Sudah Dipakai</option>
+              <option value="trial">User Trial (T-*)</option>
+            </select>
+          </div>
+
+          <div class="table-wrapper" tabindex="0" role="region" aria-label="Daftar voucher hotspot">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col" class="col-check">
+                    <input type="checkbox" id="voucher-select-all" aria-label="Pilih semua voucher yang tampil">
+                  </th>
+                  <th scope="col">Kode / Username</th>
+                  <th scope="col">Password</th>
+                  <th scope="col">Paket / Profil</th>
+                  <th scope="col">Limit Waktu</th>
+                  <th scope="col">Limit Kuota</th>
+                  <th scope="col">Terpakai</th>
+                  <th scope="col">Catatan</th>
+                  <th scope="col">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="vouchers-tbody">
+                <tr>
+                  <td colspan="9" class="table-empty">Memuat daftar voucher...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB PANEL 3: ACTIVE SESSIONS -->
+      <section id="panel-active" role="tabpanel" aria-labelledby="tab-btn-active" class="tab-panel" hidden>
+        <div class="glass-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Sesi Pengguna Online (Hotspot Active)</h2>
+              <p class="panel-subtitle">Pantau pemakaian internet dan putuskan sesi secara langsung</p>
+            </div>
+            <div class="panel-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-active">&#x21BB; Refresh</button>
+            </div>
+          </div>
+
+          <div class="table-wrapper" tabindex="0" role="region" aria-label="Daftar sesi pengguna aktif">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Kode / User</th>
+                  <th scope="col">Server</th>
+                  <th scope="col">IP Address</th>
+                  <th scope="col">MAC Address</th>
+                  <th scope="col">Uptime</th>
+                  <th scope="col">Download / Upload</th>
+                  <th scope="col">Sisa Waktu</th>
+                  <th scope="col">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="active-tbody">
+                <tr>
+                  <td colspan="8" class="table-empty">Tidak ada pengguna online.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB PANEL 4: PACKAGES / USER PROFILES -->
+      <section id="panel-profiles" role="tabpanel" aria-labelledby="tab-btn-profiles" class="tab-panel" hidden>
+        <div class="glass-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Paket &amp; User Profile Hotspot</h2>
+              <p class="panel-subtitle">Atur limit kecepatan (Rx/Tx), jumlah perangkat (shared users), dan batas sesi</p>
+            </div>
+            <div class="panel-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-open-profile-modal">+ Buat Paket Baru</button>
+            </div>
+          </div>
+
+          <div class="package-cards-grid" id="profiles-cards-container"></div>
+
+          <div class="table-wrapper" tabindex="0" role="region" aria-label="Tabel profil pengguna hotspot">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Nama Profil</th>
+                  <th scope="col">Rate Limit (Rx/Tx)</th>
+                  <th scope="col">Shared Users</th>
+                  <th scope="col">Session Timeout</th>
+                  <th scope="col">Auto Refresh</th>
+                  <th scope="col">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="profiles-tbody">
+                <tr>
+                  <td colspan="6" class="table-empty">Memuat profil paket...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB PANEL 5: PRINT VOUCHER CARDS -->
+      <section id="panel-print" role="tabpanel" aria-labelledby="tab-btn-print" class="tab-panel" hidden>
+        <div class="glass-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Cetak Kartu Voucher Fisik</h2>
+              <p class="panel-subtitle">Siap cetak ke printer A4 atau printer struk thermal (58mm / 80mm) untuk diberikan ke pelanggan</p>
+            </div>
+            <div class="panel-actions">
+              <button type="button" class="btn btn-primary" id="btn-print-now">
+                Cetak / Simpan PDF
+              </button>
+            </div>
+          </div>
+
+          <div class="print-controls-bar">
+            <div class="form-group mb-0">
+              <label class="form-label" for="print-source">Sumber Voucher</label>
+              <select id="print-source" class="form-select">
+                <option value="all-unused">Voucher Belum Dipakai</option>
+                <option value="last-batch">Batch Terakhir Dibuat</option>
+                <option value="selected">Voucher yang Dicentang</option>
+                <option value="all">Semua Voucher (Non-Trial)</option>
+              </select>
+            </div>
+
+            <div class="form-group mb-0">
+              <label class="form-label" for="print-layout">Format Kertas</label>
+              <select id="print-layout" class="form-select">
+                <option value="a4">A4 Grid (3 Kolom)</option>
+                <option value="thermal">Thermal Struk (58mm / 80mm)</option>
+              </select>
+            </div>
+
+            <div class="form-group mb-0">
+              <label class="form-label" for="print-brand-name">Judul WiFi / Usaha</label>
+              <input type="text" id="print-brand-name" class="form-input" value="HOTSPOT WIFI">
+            </div>
+
+            <div class="form-group mb-0">
+              <label class="form-label" for="print-login-url">Alamat Portal Login</label>
+              <input type="text" id="print-login-url" class="form-input" placeholder="http://10.10.10.1">
+            </div>
+          </div>
+
+          <div class="print-grid" id="print-cards-container">
+            <p class="table-empty">Belum ada voucher untuk dicetak.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB PANEL 6: FREE TRIAL CONTROLLER -->
+      <section id="panel-trial" role="tabpanel" aria-labelledby="tab-btn-trial" class="tab-panel" hidden>
+        <div class="glass-panel panel-narrow">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Pengaturan Free Trial MikroTik</h2>
+              <p class="panel-subtitle">Kontrol fitur trial bawaan RouterOS (durasi, cooldown MAC, kecepatan, dan reset kuota)</p>
+            </div>
+            <span id="trial-status-badge" class="trial-pill">Memeriksa...</span>
+          </div>
+
+          <form id="trial-config-form">
+            <div class="trial-box">
+              <div class="trial-toggle-row">
+                <div>
+                  <div class="trial-toggle-title">Aktifkan Free Trial di Captive Portal</div>
+                  <div class="trial-toggle-desc">Menambah/menghapus metode <code>trial</code> pada Server Profile: <strong id="trial-profile-label">-</strong></div>
+                </div>
+                <label class="winbox-checkbox-label">
+                  <input type="checkbox" id="trial-cfg-enabled">
+                  <span>Aktif</span>
+                </label>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="trial-cfg-uptime">Durasi Trial (Uptime Limit)</label>
+                  <select class="form-select" id="trial-cfg-uptime">
+                    <option value="3m">3 Menit</option>
+                    <option value="5m">5 Menit</option>
+                    <option value="10m">10 Menit</option>
+                    <option value="15m">15 Menit</option>
+                    <option value="30m">30 Menit</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="trial-cfg-reset">Cooldown Reset (Anti-Abuse)</label>
+                  <select class="form-select" id="trial-cfg-reset">
+                    <option value="12h">12 Jam Sekali</option>
+                    <option value="1d">1 Hari (24 Jam)</option>
+                    <option value="3d">3 Hari Sekali</option>
+                    <option value="7d">7 Hari Sekali</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group mb-0">
+                <label class="form-label" for="trial-cfg-rate">Kecepatan Trial (Profile: <span id="trial-user-prof-label">-</span>)</label>
+                <select class="form-select" id="trial-cfg-rate">
+                  <option value="512k/512k">512 Kbps (512k/512k)</option>
+                  <option value="1M/1M">1 Mbps (1M/1M)</option>
+                  <option value="2M/2M">2 Mbps (2M/2M)</option>
+                  <option value="5M/5M">5 Mbps (5M/5M)</option>
+                  <option value="10M/10M">10 Mbps (10M/10M)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="trial-actions-footer">
+              <button type="submit" class="btn btn-primary btn-sm" id="btn-save-trial">
+                Simpan ke MikroTik
+              </button>
+              <div class="trial-reset-group">
+                <span id="trial-users-count-badge" class="muted-mono">0 perangkat tercatat</span>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-reset-trial">
+                  Reset Riwayat Trial (T-*)
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ======================================================================
+       NATIVE <dialog> MODALS (Modern Web Guidance)
+       ====================================================================== -->
+
+  <!-- Modal 1: Generate Vouchers -->
+  <dialog id="dialog-generate" class="app-dialog" closedby="any" aria-labelledby="dialog-gen-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 id="dialog-gen-title" class="dialog-title">Buat Voucher Hotspot</h1>
+        <button type="button" class="dialog-close" data-close-dialog="dialog-generate" aria-label="Tutup dialog">&times;</button>
+      </div>
+
+      <form id="generate-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="gen-count">Jumlah Voucher (1–100)</label>
+            <input type="number" class="form-input" id="gen-count" min="1" max="100" value="1" required autofocus>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="gen-profile">Paket / User Profile</label>
+            <select class="form-select" id="gen-profile"></select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="gen-server">Hotspot Server</label>
+            <select class="form-select" id="gen-server">
+              <option value="all">Semua Hotspot (all)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="gen-comment">Catatan / Nama Pembeli (Opsional)</label>
+            <input type="text" class="form-input" id="gen-comment" placeholder="contoh: Meja 4 / Batch Pagi">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="gen-timelimit">Batas Waktu (Limit Uptime)</label>
+            <select class="form-select" id="gen-timelimit">
+              <option value="">Tanpa Batas (Ikut Profile)</option>
+              <option value="30m">30 Menit</option>
+              <option value="1h" selected>1 Jam (1h)</option>
+              <option value="3h">3 Jam (3h)</option>
+              <option value="6h">6 Jam (6h)</option>
+              <option value="12h">12 Jam (12h)</option>
+              <option value="1d">1 Hari (1d)</option>
+              <option value="7d">7 Hari (7d)</option>
+              <option value="30d">30 Hari (30d)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="gen-datalimit">Batas Kuota (Limit Bytes)</label>
+            <select class="form-select" id="gen-datalimit">
+              <option value="" selected>Tanpa Batas (Unlimited)</option>
+              <option value="524288000">500 MB</option>
+              <option value="1073741824">1 GB</option>
+              <option value="2147483648">2 GB</option>
+              <option value="5368709120">5 GB</option>
+              <option value="10737418240">10 GB</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="gen-prefix">Prefix Kode (Opsional)</label>
+            <input type="text" class="form-input" id="gen-prefix" placeholder="contoh: VIP- atau WIFI-">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="gen-length">Panjang Kode Acak</label>
+            <select class="form-select" id="gen-length">
+              <option value="4">4 Karakter</option>
+              <option value="6" selected>6 Karakter</option>
+              <option value="8">8 Karakter</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="gen-chartype">Format Karakter</label>
+            <select class="form-select" id="gen-chartype">
+              <option value="alphanumeric" selected>Huruf Besar &amp; Angka (A-Z, 2-9)</option>
+              <option value="numeric">Angka PIN Saja (0-9)</option>
+              <option value="lowercase">Huruf Kecil &amp; Angka</option>
+            </select>
+          </div>
+          <div class="form-group flex-align-end">
+            <label class="winbox-checkbox-label">
+              <input type="checkbox" id="gen-samepass" checked>
+              <span>1-Kode (Password = Username)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="dialog-footer">
+          <button type="button" class="btn btn-secondary" data-close-dialog="dialog-generate">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-generate">Generate ke MikroTik</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Modal 2: Create User Profile / Package -->
+  <dialog id="dialog-profile" class="app-dialog" closedby="any" aria-labelledby="dialog-prof-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 id="dialog-prof-title" class="dialog-title">Buat Paket / User Profile Baru</h1>
+        <button type="button" class="dialog-close" data-close-dialog="dialog-profile" aria-label="Tutup dialog">&times;</button>
+      </div>
+
+      <form id="create-profile-form">
+        <div class="form-group">
+          <label class="form-label" for="prof-name">Nama Profil / Paket</label>
+          <input type="text" class="form-input" id="prof-name" placeholder="contoh: paket-3jam-5m" required autofocus>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="prof-rate-preset">Preset Kecepatan</label>
+            <select class="form-select" id="prof-rate-preset">
+              <option value="1M/1M">1 Mbps (1M/1M)</option>
+              <option value="2M/2M">2 Mbps (2M/2M)</option>
+              <option value="3M/3M">3 Mbps (3M/3M)</option>
+              <option value="5M/5M" selected>5 Mbps (5M/5M)</option>
+              <option value="10M/10M">10 Mbps (10M/10M)</option>
+              <option value="20M/20M">20 Mbps (20M/20M)</option>
+              <option value="">Tanpa Limit (Unlimited)</option>
+              <option value="custom">Kustom...</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="prof-rate-val">Rate Limit (Rx/Tx)</label>
+            <input type="text" class="form-input" id="prof-rate-val" value="5M/5M" placeholder="contoh: 5M/5M">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="prof-shared">Perangkat Bersamaan (Shared Users)</label>
+            <select class="form-select" id="prof-shared">
+              <option value="1" selected>1 Perangkat</option>
+              <option value="2">2 Perangkat</option>
+              <option value="3">3 Perangkat</option>
+              <option value="5">5 Perangkat</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="prof-timeout">Session Timeout Default</label>
+            <select class="form-select" id="prof-timeout">
+              <option value="" selected>Tanpa Batas</option>
+              <option value="1h">1 Jam</option>
+              <option value="3h">3 Jam</option>
+              <option value="12h">12 Jam</option>
+              <option value="1d">1 Hari</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="dialog-footer">
+          <button type="button" class="btn btn-secondary" data-close-dialog="dialog-profile">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-profile">Simpan ke RouterOS</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Modal 3: Native Confirm Dialog -->
+  <dialog id="dialog-confirm" class="app-dialog app-dialog-sm" aria-labelledby="dialog-confirm-title">
+    <div class="dialog-inner">
+      <div class="dialog-header">
+        <h1 id="dialog-confirm-title" class="dialog-title">Konfirmasi</h1>
+      </div>
+      <p id="dialog-confirm-message" class="confirm-message"></p>
+      <form method="dialog" class="dialog-footer">
+        <button type="submit" value="cancel" class="btn btn-secondary" autofocus>Batal</button>
+        <button type="submit" value="confirm" class="btn btn-danger" id="dialog-confirm-ok">Ya, Lanjutkan</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toasts" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+
+</html>
