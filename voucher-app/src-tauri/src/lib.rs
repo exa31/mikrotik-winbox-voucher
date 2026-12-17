@@ -533,11 +533,34 @@ async fn update_profile(
     params.push(("shared-users", shared));
     params.push(("status-autorefresh", autorefresh));
     params.push(("rate-limit", rate));
-    params.push(("session-timeout", timeout));
+
+    let clear_timeout = timeout.is_empty() || timeout == "none" || timeout == "0s";
+    if !clear_timeout {
+        params.push(("session-timeout", timeout));
+    }
 
     session
         .command("/ip/hotspot/user/profile/set", &params)
         .await?;
+
+    if clear_timeout
+        && session
+            .command(
+                "/ip/hotspot/user/profile/unset",
+                &[("numbers", id), ("value-name", "session-timeout")],
+            )
+            .await
+            .is_err()
+    {
+        // Fallback for RouterOS variants that prefer explicit "none"
+        let _ = session
+            .command(
+                "/ip/hotspot/user/profile/set",
+                &[(".id", id), ("session-timeout", "none")],
+            )
+            .await;
+    }
+
     Ok(())
 }
 
@@ -689,16 +712,18 @@ async fn update_trial_config(
                 .find(|p| p.get("name").map(|n| n.to_lowercase().contains("trial")).unwrap_or(false))
         });
 
-    if let Some(tup_row) = tup {
-        if let Some(tup_id) = tup_row.get(".id") {
-            session
-                .command(
-                    "/ip/hotspot/user/profile/set",
-                    &[(".id", tup_id.as_str()), ("rate-limit", rate_limit)],
-                )
-                .await?;
-        }
-    }
+    let tup_row = tup.ok_or_else(|| {
+        format!("User profile trial '{target_prof_name}' tidak ditemukan di RouterOS")
+    })?;
+    let tup_id = tup_row
+        .get(".id")
+        .ok_or_else(|| "ID user profile trial tidak valid".to_string())?;
+    session
+        .command(
+            "/ip/hotspot/user/profile/set",
+            &[(".id", tup_id.as_str()), ("rate-limit", rate_limit)],
+        )
+        .await?;
 
     // Re-read fresh config
     let fresh_hp = session

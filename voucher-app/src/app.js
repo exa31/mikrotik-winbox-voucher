@@ -197,6 +197,9 @@ async function initApp() {
   // Forms
   document.getElementById('generate-form').addEventListener('submit', handleGenerateVouchers);
   document.getElementById('create-profile-form').addEventListener('submit', handleSaveProfile);
+  document.getElementById('dialog-profile').addEventListener('close', () => {
+    state.editingProfile = null;
+  });
   wireRatePresetSync('prof-rate-preset', 'prof-rate-val');
   wireRatePresetSync('trial-cfg-rate-preset', 'trial-cfg-rate-val');
   document.getElementById('trial-cfg-user-profile').addEventListener('change', (e) => {
@@ -1263,7 +1266,9 @@ function openEditProfileDialog(profileId) {
   syncRatePresetFromValue('prof-rate-preset', rate);
 
   setSelectOrAppend('prof-shared', prof['shared-users'] || '1');
-  setSelectOrAppend('prof-timeout', prof['session-timeout'] || '');
+  const rawTimeout = (prof['session-timeout'] || '').trim();
+  const normalizedTimeout = rawTimeout === 'none' || rawTimeout === '0s' ? '' : rawTimeout;
+  setSelectOrAppend('prof-timeout', normalizedTimeout);
   document.getElementById('prof-autorefresh').value = prof['status-autorefresh'] || '1m';
 
   document.getElementById('dialog-profile').showModal();
