@@ -1,3 +1,10 @@
+## [1.1.1](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.1.0...v1.1.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* handle RouterOS session-timeout unset, strict trial profile errors, and hotspot quota variable ([db2dfdd](https://github.com/exa31/mikrotik-winbox-voucher/commit/db2dfdd1e6db30cb9200670035031489c1534e9a))
+
 # [1.1.0](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.0.3...v1.1.0) (2026-12-17)
 
 
