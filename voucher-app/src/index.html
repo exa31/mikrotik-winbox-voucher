@@ -629,15 +629,34 @@
                 </div>
               </div>
 
-              <div class="form-group mb-0">
-                <label class="form-label" for="trial-cfg-rate">Kecepatan Trial (Profile: <span id="trial-user-prof-label">-</span>)</label>
-                <select class="form-select" id="trial-cfg-rate">
-                  <option value="512k/512k">512 Kbps (512k/512k)</option>
-                  <option value="1M/1M">1 Mbps (1M/1M)</option>
-                  <option value="2M/2M">2 Mbps (2M/2M)</option>
-                  <option value="5M/5M">5 Mbps (5M/5M)</option>
-                  <option value="10M/10M">10 Mbps (10M/10M)</option>
-                </select>
+              <div class="form-group">
+                <label class="form-label" for="trial-cfg-user-profile">User Profile Trial</label>
+                <select class="form-select" id="trial-cfg-user-profile"></select>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group mb-0">
+                  <label class="form-label" for="trial-cfg-rate-preset">Preset Kecepatan Trial (Profile: <span id="trial-user-prof-label">-</span>)</label>
+                  <select class="form-select" id="trial-cfg-rate-preset">
+                    <option value="512k/512k">512 Kbps (512k/512k)</option>
+                    <option value="1M/1M">1 Mbps (1M/1M)</option>
+                    <option value="2M/2M">2 Mbps (2M/2M)</option>
+                    <option value="3M/3M">3 Mbps (3M/3M)</option>
+                    <option value="5M/5M">5 Mbps (5M/5M)</option>
+                    <option value="10M/10M">10 Mbps (10M/10M)</option>
+                    <option value="15M/15M">15 Mbps (15M/15M)</option>
+                    <option value="20M/20M">20 Mbps (20M/20M)</option>
+                    <option value="30M/30M">30 Mbps (30M/30M)</option>
+                    <option value="50M/50M">50 Mbps (50M/50M)</option>
+                    <option value="100M/100M">100 Mbps (100M/100M)</option>
+                    <option value="">Tanpa Limit (Unlimited)</option>
+                    <option value="custom">Kustom (Tulis Sendiri)...</option>
+                  </select>
+                </div>
+                <div class="form-group mb-0">
+                  <label class="form-label" for="trial-cfg-rate-val">Rate Limit Rx/Tx</label>
+                  <input type="text" class="form-input" id="trial-cfg-rate-val" placeholder="Kosongkan = Unlimited, contoh: 20M/20M">
+                </div>
               </div>
             </div>
 
@@ -763,7 +782,7 @@
     </div>
   </dialog>
 
-  <!-- Modal 2: Create User Profile / Package -->
+  <!-- Modal 2: Create / Edit User Profile / Package -->
   <dialog id="dialog-profile" class="app-dialog" closedby="any" aria-labelledby="dialog-prof-title">
     <div class="dialog-inner">
       <div class="dialog-header">
@@ -775,25 +794,31 @@
         <div class="form-group">
           <label class="form-label" for="prof-name">Nama Profil / Paket</label>
           <input type="text" class="form-input" id="prof-name" placeholder="contoh: paket-3jam-5m" required autofocus>
+          <p id="prof-name-hint" class="form-hint" hidden>Nama profil <code>default</code> bawaan RouterOS tidak dapat diubah, tetapi parameter bandwidth &amp; sesi tetap bisa diedit.</p>
         </div>
 
         <div class="form-row">
           <div class="form-group">
             <label class="form-label" for="prof-rate-preset">Preset Kecepatan</label>
             <select class="form-select" id="prof-rate-preset">
+              <option value="512k/512k">512 Kbps (512k/512k)</option>
               <option value="1M/1M">1 Mbps (1M/1M)</option>
               <option value="2M/2M">2 Mbps (2M/2M)</option>
               <option value="3M/3M">3 Mbps (3M/3M)</option>
               <option value="5M/5M" selected>5 Mbps (5M/5M)</option>
               <option value="10M/10M">10 Mbps (10M/10M)</option>
+              <option value="15M/15M">15 Mbps (15M/15M)</option>
               <option value="20M/20M">20 Mbps (20M/20M)</option>
+              <option value="30M/30M">30 Mbps (30M/30M)</option>
+              <option value="50M/50M">50 Mbps (50M/50M)</option>
+              <option value="100M/100M">100 Mbps (100M/100M)</option>
               <option value="">Tanpa Limit (Unlimited)</option>
-              <option value="custom">Kustom...</option>
+              <option value="custom">Kustom (Tulis Sendiri)...</option>
             </select>
           </div>
           <div class="form-group">
             <label class="form-label" for="prof-rate-val">Rate Limit (Rx/Tx)</label>
-            <input type="text" class="form-input" id="prof-rate-val" value="5M/5M" placeholder="contoh: 5M/5M">
+            <input type="text" class="form-input" id="prof-rate-val" value="5M/5M" placeholder="Kosongkan = Unlimited, contoh: 20M/20M">
           </div>
         </div>
 
@@ -805,18 +830,29 @@
               <option value="2">2 Perangkat</option>
               <option value="3">3 Perangkat</option>
               <option value="5">5 Perangkat</option>
+              <option value="10">10 Perangkat</option>
+              <option value="unlimited">Tanpa Batas (unlimited)</option>
             </select>
           </div>
           <div class="form-group">
             <label class="form-label" for="prof-timeout">Session Timeout Default</label>
             <select class="form-select" id="prof-timeout">
               <option value="" selected>Tanpa Batas</option>
+              <option value="30m">30 Menit</option>
               <option value="1h">1 Jam</option>
               <option value="3h">3 Jam</option>
+              <option value="6h">6 Jam</option>
               <option value="12h">12 Jam</option>
               <option value="1d">1 Hari</option>
+              <option value="7d">7 Hari</option>
+              <option value="30d">30 Hari</option>
             </select>
           </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="prof-autorefresh">Status Auto Refresh</label>
+          <input type="text" class="form-input" id="prof-autorefresh" value="1m" placeholder="contoh: 1m">
         </div>
 
         <div class="dialog-footer">

@@ -66,7 +66,7 @@ fn build_trial_config(
         rate_limit: tup
             .and_then(|p| p.get("rate-limit"))
             .cloned()
-            .unwrap_or_else(|| "5M/5M".to_string()),
+            .unwrap_or_default(),
         trial_users_count,
         profile_name: hp
             .and_then(|p| p.get("name"))
@@ -493,6 +493,55 @@ async fn create_profile(
 }
 
 #[tauri::command]
+async fn update_profile(
+    req: UpdateProfileRequest,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let id = req.id.trim();
+    if id.is_empty() {
+        return Err("ID profil tidak valid".to_string());
+    }
+
+    let name = req.name.trim();
+    let is_default = req.original_name.trim() == "default";
+    if !is_default && name.is_empty() {
+        return Err("Nama profil paket harus diisi".to_string());
+    }
+
+    let mut guard = state.session.lock().await;
+    let session = guard
+        .as_mut()
+        .ok_or_else(|| "Belum terhubung ke router MikroTik".to_string())?;
+
+    let shared = if req.shared_users.trim().is_empty() {
+        "1"
+    } else {
+        req.shared_users.trim()
+    };
+    let autorefresh = if req.status_autorefresh.trim().is_empty() {
+        "1m"
+    } else {
+        req.status_autorefresh.trim()
+    };
+    let rate = req.rate_limit.trim();
+    let timeout = req.session_timeout.trim();
+
+    let mut params: Vec<(&str, &str)> = vec![(".id", id)];
+    if !is_default && !name.is_empty() {
+        params.push(("name", name));
+    }
+    params.push(("shared-users", shared));
+    params.push(("status-autorefresh", autorefresh));
+    params.push(("rate-limit", rate));
+    params.push(("session-timeout", timeout));
+
+    session
+        .command("/ip/hotspot/user/profile/set", &params)
+        .await?;
+    Ok(())
+}
+
+#[tauri::command]
 async fn delete_profile(
     id: String,
     name: String,
@@ -605,38 +654,49 @@ async fn update_trial_config(
     if !uptime_reset.is_empty() {
         params.push(("trial-uptime-reset", uptime_reset));
     }
+    let req_user_prof = req.user_profile_name.trim();
+    if !req_user_prof.is_empty() {
+        params.push(("trial-user-profile", req_user_prof));
+    }
 
     session.command("/ip/hotspot/profile/set", &params).await?;
 
     let rate_limit = req.rate_limit.trim();
-    if !rate_limit.is_empty() {
-        let user_profiles = session
-            .command("/ip/hotspot/user/profile/print", &[])
-            .await?
-            .rows;
-        let tup = user_profiles
-            .iter()
-            .find(|p| {
-                !req.user_profile_name.is_empty()
-                    && p.get("name")
-                        .map(|n| n == &req.user_profile_name)
-                        .unwrap_or(false)
-            })
-            .or_else(|| {
-                user_profiles
-                    .iter()
-                    .find(|p| p.get("name").map(|n| n == "trial-5min").unwrap_or(false))
-            });
+    let target_prof_name = if !req_user_prof.is_empty() {
+        req_user_prof.to_string()
+    } else {
+        hp.get("trial-user-profile")
+            .filter(|s| !s.is_empty())
+            .cloned()
+            .unwrap_or_else(|| "trial-5min".to_string())
+    };
 
-        if let Some(tup_row) = tup {
-            if let Some(tup_id) = tup_row.get(".id") {
-                let _ = session
-                    .command(
-                        "/ip/hotspot/user/profile/set",
-                        &[(".id", tup_id.as_str()), ("rate-limit", rate_limit)],
-                    )
-                    .await;
-            }
+    let user_profiles = session
+        .command("/ip/hotspot/user/profile/print", &[])
+        .await?
+        .rows;
+    let tup = user_profiles
+        .iter()
+        .find(|p| p.get("name").map(|n| n == &target_prof_name).unwrap_or(false))
+        .or_else(|| {
+            user_profiles
+                .iter()
+                .find(|p| p.get("name").map(|n| n == "trial-5min").unwrap_or(false))
+        })
+        .or_else(|| {
+            user_profiles
+                .iter()
+                .find(|p| p.get("name").map(|n| n.to_lowercase().contains("trial")).unwrap_or(false))
+        });
+
+    if let Some(tup_row) = tup {
+        if let Some(tup_id) = tup_row.get(".id") {
+            session
+                .command(
+                    "/ip/hotspot/user/profile/set",
+                    &[(".id", tup_id.as_str()), ("rate-limit", rate_limit)],
+                )
+                .await?;
         }
     }
 
@@ -687,6 +747,7 @@ pub fn run() {
             delete_vouchers_bulk,
             get_profiles,
             create_profile,
+            update_profile,
             delete_profile,
             kick_active_user,
             reset_trial_users,
@@ -694,4 +755,39 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running MikroTik WinBox Voucher application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn build_trial_config_handles_unlimited_and_high_speeds() {
+        let mut hp = HashMap::new();
+        hp.insert("name".to_string(), "hsprof1".to_string());
+        hp.insert("login-by".to_string(), "cookie,http-chap,trial".to_string());
+        hp.insert("trial-user-profile".to_string(), "trial-5min".to_string());
+        hp.insert("trial-uptime-limit".to_string(), "5m".to_string());
+        hp.insert("trial-uptime-reset".to_string(), "1d".to_string());
+
+        let mut up_unlimited = HashMap::new();
+        up_unlimited.insert("name".to_string(), "trial-5min".to_string());
+
+        let cfg_unlimited = build_trial_config(
+            std::slice::from_ref(&hp),
+            &[up_unlimited],
+            &[],
+        );
+        assert!(cfg_unlimited.enabled);
+        assert_eq!(cfg_unlimited.rate_limit, "");
+        assert_eq!(cfg_unlimited.user_profile_name, "trial-5min");
+
+        let mut up_fast = HashMap::new();
+        up_fast.insert("name".to_string(), "trial-5min".to_string());
+        up_fast.insert("rate-limit".to_string(), "20M/20M".to_string());
+
+        let cfg_fast = build_trial_config(&[hp], &[up_fast], &[]);
+        assert_eq!(cfg_fast.rate_limit, "20M/20M");
+    }
 }

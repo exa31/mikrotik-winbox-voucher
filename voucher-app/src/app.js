@@ -16,6 +16,7 @@ const state = {
   snapshot: null,
   lastBatch: [],
   selectedVoucherIds: new Set(),
+  editingProfile: null,
   pollTimer: null,
 };
 
@@ -180,11 +181,7 @@ async function initApp() {
   document.getElementById('btn-open-generate-header').addEventListener('click', () => openGenerateDialog());
   document.getElementById('btn-gen-from-hotspot').addEventListener('click', () => openGenerateDialog());
   document.getElementById('btn-gen-from-vouchers').addEventListener('click', () => openGenerateDialog());
-  document.getElementById('btn-open-profile-modal').addEventListener('click', () => {
-    document.getElementById('create-profile-form').reset();
-    document.getElementById('prof-rate-val').value = '5M/5M';
-    document.getElementById('dialog-profile').showModal();
-  });
+  document.getElementById('btn-open-profile-modal').addEventListener('click', openCreateProfileDialog);
 
   // Voucher filters & bulk actions
   document.getElementById('voucher-search').addEventListener('input', renderVouchersTable);
@@ -199,16 +196,16 @@ async function initApp() {
 
   // Forms
   document.getElementById('generate-form').addEventListener('submit', handleGenerateVouchers);
-  document.getElementById('create-profile-form').addEventListener('submit', handleCreateProfile);
-  document.getElementById('prof-rate-preset').addEventListener('change', (e) => {
-    const val = e.target.value;
-    const input = document.getElementById('prof-rate-val');
-    if (val === 'custom') {
-      input.value = '';
-      input.focus();
-    } else {
-      input.value = val;
-    }
+  document.getElementById('create-profile-form').addEventListener('submit', handleSaveProfile);
+  wireRatePresetSync('prof-rate-preset', 'prof-rate-val');
+  wireRatePresetSync('trial-cfg-rate-preset', 'trial-cfg-rate-val');
+  document.getElementById('trial-cfg-user-profile').addEventListener('change', (e) => {
+    const selectedName = e.target.value;
+    const prof = (state.snapshot?.userProfiles || []).find((p) => p.name === selectedName);
+    const rate = prof?.['rate-limit'] || '';
+    document.getElementById('trial-user-prof-label').textContent = selectedName || '-';
+    document.getElementById('trial-cfg-rate-val').value = rate;
+    syncRatePresetFromValue('trial-cfg-rate-preset', rate);
   });
 
   // Print controls
@@ -826,6 +823,21 @@ function populateProfileSelectors(profiles, servers) {
   genServer.innerHTML =
     `<option value="all">Semua Hotspot (all)</option>` +
     servers.map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)} (${escapeHtml(s.interface || '')})</option>`).join('');
+
+  // Trial User Profile dropdown
+  const trialProfSel = document.getElementById('trial-cfg-user-profile');
+  if (trialProfSel) {
+    const prevTrialProf = trialProfSel.value;
+    trialProfSel.innerHTML = profiles
+      .map((p) => {
+        const rate = p['rate-limit'] ? ` (${p['rate-limit']})` : ' (Unlimited)';
+        return `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name + rate)}</option>`;
+      })
+      .join('');
+    if (profiles.some((p) => p.name === prevTrialProf)) {
+      trialProfSel.value = prevTrialProf;
+    }
+  }
 }
 
 function getFilteredVouchers() {
@@ -995,6 +1007,9 @@ function renderProfilesSection(profiles) {
             <button type="button" class="btn btn-primary btn-sm" style="flex: 1;" data-gen-for-prof="${escapeHtml(p.name)}">
               + Buat Voucher
             </button>
+            <button type="button" class="btn btn-secondary btn-sm" data-edit-prof-id="${escapeHtml(p['.id'])}">
+              Edit
+            </button>
             ${
               !isDefault
                 ? `<button type="button" class="btn btn-danger btn-sm" data-del-prof-id="${escapeHtml(p['.id'])}" data-del-prof-name="${escapeHtml(p.name)}">Hapus</button>`
@@ -1019,6 +1034,7 @@ function renderProfilesSection(profiles) {
           <td>
             <div class="row-actions">
               <button type="button" class="btn btn-primary btn-sm" data-gen-for-prof="${escapeHtml(p.name)}">Buat Voucher</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-edit-prof-id="${escapeHtml(p['.id'])}">Edit</button>
               ${
                 !isDefault
                   ? `<button type="button" class="btn btn-danger btn-sm" data-del-prof-id="${escapeHtml(p['.id'])}" data-del-prof-name="${escapeHtml(p.name)}">Hapus</button>`
@@ -1034,11 +1050,41 @@ function renderProfilesSection(profiles) {
   for (const btn of document.querySelectorAll('[data-gen-for-prof]')) {
     btn.addEventListener('click', () => openGenerateDialog(btn.getAttribute('data-gen-for-prof')));
   }
+  for (const btn of document.querySelectorAll('[data-edit-prof-id]')) {
+    btn.addEventListener('click', () => openEditProfileDialog(btn.getAttribute('data-edit-prof-id')));
+  }
   for (const btn of document.querySelectorAll('[data-del-prof-id]')) {
     btn.addEventListener('click', () =>
       handleDeleteProfile(btn.getAttribute('data-del-prof-id'), btn.getAttribute('data-del-prof-name'))
     );
   }
+}
+
+function wireRatePresetSync(presetSelectId, inputId) {
+  const sel = document.getElementById(presetSelectId);
+  const input = document.getElementById(inputId);
+  if (!sel || !input) return;
+
+  sel.addEventListener('change', () => {
+    const val = sel.value;
+    if (val === 'custom') {
+      input.focus();
+    } else {
+      input.value = val;
+    }
+  });
+
+  input.addEventListener('input', () => {
+    syncRatePresetFromValue(presetSelectId, input.value);
+  });
+}
+
+function syncRatePresetFromValue(presetSelectId, value) {
+  const sel = document.getElementById(presetSelectId);
+  if (!sel) return;
+  const trimmed = String(value ?? '').trim();
+  const hasMatch = Array.from(sel.options).some((o) => o.value !== 'custom' && o.value === trimmed);
+  sel.value = hasMatch ? trimmed : 'custom';
 }
 
 function renderTrialConfig(cfg) {
@@ -1052,19 +1098,25 @@ function renderTrialConfig(cfg) {
   document.getElementById('trial-profile-label').textContent = cfg.profileName || 'default';
   document.getElementById('trial-user-prof-label').textContent = cfg.userProfileName || 'default';
   document.getElementById('trial-cfg-enabled').checked = Boolean(cfg.enabled);
+  setSelectOrAppend('trial-cfg-user-profile', cfg.userProfileName || 'default');
   setSelectOrAppend('trial-cfg-uptime', cfg.uptimeLimit);
   setSelectOrAppend('trial-cfg-reset', cfg.uptimeReset);
-  setSelectOrAppend('trial-cfg-rate', cfg.rateLimit);
+
+  const rate = cfg.rateLimit || '';
+  document.getElementById('trial-cfg-rate-val').value = rate;
+  syncRatePresetFromValue('trial-cfg-rate-preset', rate);
+
   document.getElementById('trial-users-count-badge').textContent = `${cfg.trialUsersCount || 0} user trial (T-*) tercatat`;
 }
 
 function setSelectOrAppend(selectId, value) {
-  if (!value) return;
+  if (value === undefined || value === null) return;
   const sel = document.getElementById(selectId);
+  if (!sel) return;
   if (!Array.from(sel.options).some((o) => o.value === value)) {
     const opt = document.createElement('option');
     opt.value = value;
-    opt.textContent = value;
+    opt.textContent = value === '' ? 'Tanpa Batas' : value;
     sel.appendChild(opt);
   }
   sel.value = value;
@@ -1166,30 +1218,94 @@ async function handleKickUser(id, username) {
   }
 }
 
-async function handleCreateProfile(e) {
+function openCreateProfileDialog() {
+  state.editingProfile = null;
+  document.getElementById('create-profile-form').reset();
+  document.getElementById('dialog-prof-title').textContent = 'Buat Paket / User Profile Baru';
+  document.getElementById('btn-submit-profile').textContent = 'Simpan ke RouterOS';
+
+  const nameInput = document.getElementById('prof-name');
+  nameInput.readOnly = false;
+  document.getElementById('prof-name-hint').hidden = true;
+
+  document.getElementById('prof-rate-val').value = '5M/5M';
+  syncRatePresetFromValue('prof-rate-preset', '5M/5M');
+  setSelectOrAppend('prof-shared', '1');
+  setSelectOrAppend('prof-timeout', '');
+  document.getElementById('prof-autorefresh').value = '1m';
+
+  document.getElementById('dialog-profile').showModal();
+}
+
+function openEditProfileDialog(profileId) {
+  const prof = (state.snapshot?.userProfiles || []).find((p) => p['.id'] === profileId);
+  if (!prof) {
+    showToast('Data profil tidak ditemukan', 'error');
+    return;
+  }
+
+  state.editingProfile = {
+    id: prof['.id'],
+    originalName: prof.name || '',
+  };
+
+  document.getElementById('dialog-prof-title').textContent = `Edit Paket / User Profile`;
+  document.getElementById('btn-submit-profile').textContent = 'Simpan Perubahan';
+
+  const isDefault = prof.name === 'default';
+  const nameInput = document.getElementById('prof-name');
+  nameInput.value = prof.name || '';
+  nameInput.readOnly = isDefault;
+  document.getElementById('prof-name-hint').hidden = !isDefault;
+
+  const rate = prof['rate-limit'] || '';
+  document.getElementById('prof-rate-val').value = rate;
+  syncRatePresetFromValue('prof-rate-preset', rate);
+
+  setSelectOrAppend('prof-shared', prof['shared-users'] || '1');
+  setSelectOrAppend('prof-timeout', prof['session-timeout'] || '');
+  document.getElementById('prof-autorefresh').value = prof['status-autorefresh'] || '1m';
+
+  document.getElementById('dialog-profile').showModal();
+}
+
+async function handleSaveProfile(e) {
   e.preventDefault();
   const btn = document.getElementById('btn-submit-profile');
+  const isEdit = Boolean(state.editingProfile);
   btn.disabled = true;
-  btn.textContent = 'Menyimpan...';
+  btn.textContent = isEdit ? 'Menyimpan perubahan...' : 'Menyimpan...';
 
-  const req = {
+  const common = {
     name: document.getElementById('prof-name').value.trim(),
     rateLimit: document.getElementById('prof-rate-val').value.trim(),
     sharedUsers: document.getElementById('prof-shared').value,
     sessionTimeout: document.getElementById('prof-timeout').value,
-    statusAutorefresh: '1m',
+    statusAutorefresh: document.getElementById('prof-autorefresh').value.trim() || '1m',
   };
 
   try {
-    await invoke('create_profile', { req });
+    if (isEdit) {
+      await invoke('update_profile', {
+        req: {
+          id: state.editingProfile.id,
+          originalName: state.editingProfile.originalName,
+          ...common,
+        },
+      });
+      showToast(`Paket "${common.name}" berhasil diperbarui di RouterOS`);
+    } else {
+      await invoke('create_profile', { req: common });
+      showToast(`Paket "${common.name}" berhasil ditambahkan ke RouterOS`);
+    }
+    state.editingProfile = null;
     document.getElementById('dialog-profile').close();
-    showToast(`Paket "${req.name}" berhasil ditambahkan ke RouterOS`);
     await refreshFullSnapshot(false);
   } catch (err) {
-    showToast(`Gagal membuat paket: ${err}`, 'error');
+    showToast(`Gagal menyimpan paket: ${err}`, 'error');
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Simpan ke RouterOS';
+    btn.textContent = isEdit ? 'Simpan Perubahan' : 'Simpan ke RouterOS';
   }
 }
 
@@ -1213,13 +1329,15 @@ async function handleSaveTrialConfig(e) {
   btn.textContent = 'Menyimpan...';
 
   const currentTrial = state.snapshot?.trialConfig;
+  const userProfileName =
+    document.getElementById('trial-cfg-user-profile').value || currentTrial?.userProfileName || '';
   const req = {
     enabled: document.getElementById('trial-cfg-enabled').checked,
     uptimeLimit: document.getElementById('trial-cfg-uptime').value,
     uptimeReset: document.getElementById('trial-cfg-reset').value,
-    rateLimit: document.getElementById('trial-cfg-rate').value,
+    rateLimit: document.getElementById('trial-cfg-rate-val').value.trim(),
     profileName: currentTrial?.profileName || '',
-    userProfileName: currentTrial?.userProfileName || '',
+    userProfileName,
   };
 
   try {
@@ -1227,6 +1345,7 @@ async function handleSaveTrialConfig(e) {
     if (state.snapshot) state.snapshot.trialConfig = updated;
     renderTrialConfig(updated);
     showToast('Pengaturan Free Trial berhasil disimpan ke MikroTik');
+    await refreshFullSnapshot(false);
   } catch (err) {
     showToast(`Gagal menyimpan pengaturan trial: ${err}`, 'error');
   } finally {

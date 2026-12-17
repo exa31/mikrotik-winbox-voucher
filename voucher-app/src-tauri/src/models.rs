@@ -121,6 +121,23 @@ pub struct CreateProfileRequest {
     pub status_autorefresh: String,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProfileRequest {
+    pub id: String,
+    #[serde(default)]
+    pub original_name: String,
+    pub name: String,
+    #[serde(default)]
+    pub rate_limit: String,
+    #[serde(default = "default_shared_users")]
+    pub shared_users: String,
+    #[serde(default)]
+    pub session_timeout: String,
+    #[serde(default = "default_autorefresh")]
+    pub status_autorefresh: String,
+}
+
 fn default_shared_users() -> String {
     "1".to_string()
 }
