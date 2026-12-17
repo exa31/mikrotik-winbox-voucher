@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.0.3...v1.1.0) (2026-12-17)
+
+
+### Features
+
+* add edit hotspot user profile and flexible high-speed free trial settings ([7891061](https://github.com/exa31/mikrotik-winbox-voucher/commit/7891061c6cd1ca05cccf07fa1c029566e5fb5c11)), closes [hi#speed](https://github.com/hi/issues/speed)
+
 ## [1.0.3](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.0.2...v1.0.3) (2026-12-08)
 
 
