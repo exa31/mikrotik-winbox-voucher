@@ -1173,7 +1173,7 @@ function scheduleTrialQrPreview() {
 }
 
 async function updateTrialQrPreview() {
-  const mode = document.getElementById('qr-trial-mode')?.value || 'wifi';
+  const mode = document.getElementById('qr-trial-mode')?.value || 'url';
   const title = document.getElementById('qr-trial-title')?.value.trim() || 'FREE WIFI ZONE';
   const ssid = document.getElementById('qr-trial-ssid')?.value.trim() || '';
   const security = document.getElementById('qr-trial-security')?.value || 'nopass';
@@ -1201,10 +1201,14 @@ async function updateTrialQrPreview() {
     targetEl.textContent = ssid
       ? (security === 'WPA' && password ? `WiFi: ${ssid} (WPA)` : `WiFi: ${ssid} (Terbuka)`)
       : 'WiFi: (isi nama SSID)';
-    stepsEl.textContent = '1. Scan QR pakai kamera HP → 2. Tap Gabung Wi-Fi → 3. Free Trial langsung aktif otomatis!';
+    stepsEl.textContent = '1. Scan QR pakai kamera HP → 2. Tap Gabung Wi-Fi → 3. Pilih Klaim Free Trial atau masukkan Kode Voucher.';
   } else {
-    targetEl.textContent = portalUrl ? `${portalUrl.replace(/\/$/, '')}/trial.html` : 'URL: (isi alamat portal)';
-    stepsEl.textContent = '1. Pastikan HP sudah tersambung ke WiFi → 2. Scan QR → 3. Free Trial langsung aktif otomatis!';
+    const cleanUrl = portalUrl.replace(/\/$/, '');
+    const displayUrl = cleanUrl
+      ? (cleanUrl.toLowerCase().endsWith('.html') ? cleanUrl : `${cleanUrl}/trial.html`)
+      : '';
+    targetEl.textContent = displayUrl ? `URL: ${displayUrl}` : 'URL: (isi alamat portal)';
+    stepsEl.textContent = '1. Sambungkan HP ke WiFi Hotspot → 2. Scan QR ini → 3. Free Trial langsung aktif otomatis!';
   }
 
   try {
