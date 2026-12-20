@@ -1,3 +1,10 @@
+# [1.2.0](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.1.1...v1.2.0) (2026-12-20)
+
+
+### Features
+
+* add offline Free Trial QR poster generator and smart auto-trial captive portal ([0810a19](https://github.com/exa31/mikrotik-winbox-voucher/commit/0810a19f17a01ede8a2b9e5f661aa0ffe57d9a6a))
+
 ## [1.1.1](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.1.0...v1.1.1) (2026-12-17)
 
 
