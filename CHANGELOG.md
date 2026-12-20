@@ -1,3 +1,10 @@
+## [1.2.1](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.2.0...v1.2.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* trigger auto-trial only via QR /trial.html instead of default login page ([e6aa5a7](https://github.com/exa31/mikrotik-winbox-voucher/commit/e6aa5a7c7ea4848c857052e2e6de040b81740589))
+
 # [1.2.0](https://github.com/exa31/mikrotik-winbox-voucher/compare/v1.1.1...v1.2.0) (2026-12-20)
 
 
