@@ -1345,6 +1345,109 @@ dialog::backdrop {
   color: #fda4af;
 }
 
+/* Free Trial QR Poster Generator */
+.trial-qr-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) 320px;
+  gap: 22px;
+  align-items: start;
+}
+
+@media (max-width: 820px) {
+  .trial-qr-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.trial-qr-poster {
+  background: #ffffff;
+  color: #0f172a;
+  border: 2px dashed #94a3b8;
+  border-radius: 16px;
+  padding: 20px 18px;
+  text-align: center;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+.tqr-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #7dd3fc;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+}
+
+.tqr-title {
+  font-size: 19px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.2px;
+  margin-bottom: 6px;
+}
+
+.tqr-meta {
+  font-size: 12px;
+  font-weight: 700;
+  color: #047857;
+  background: #ecfdf5;
+  border: 1px solid #6ee7b7;
+  border-radius: 8px;
+  padding: 5px 10px;
+  display: inline-block;
+  margin-bottom: 14px;
+}
+
+.tqr-svg-box {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 10px;
+  margin: 0 auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 242px;
+}
+
+.tqr-svg-box svg {
+  width: 220px;
+  height: 220px;
+  display: block;
+  margin: 0 auto;
+}
+
+.tqr-placeholder {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.tqr-target {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+  background: #f1f5f9;
+  border-radius: 7px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  word-break: break-all;
+}
+
+.tqr-steps {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #475569;
+  border-top: 1px dotted #cbd5e1;
+  padding-top: 9px;
+}
+
 @media print {
   body {
     background: #fff !important;
@@ -1371,6 +1474,36 @@ dialog::backdrop {
     border: none !important;
     background: transparent !important;
     padding: 0 !important;
+  }
+
+  body:not(.printing-trial-qr) #panel-trial {
+    display: none !important;
+  }
+
+  body.printing-trial-qr #panel-hotspot,
+  body.printing-trial-qr #panel-vouchers,
+  body.printing-trial-qr #panel-active,
+  body.printing-trial-qr #panel-profiles,
+  body.printing-trial-qr #panel-print,
+  body.printing-trial-qr #trial-config-panel,
+  body.printing-trial-qr .trial-qr-controls {
+    display: none !important;
+  }
+
+  body.printing-trial-qr #panel-trial {
+    display: block !important;
+  }
+
+  body.printing-trial-qr .trial-qr-grid {
+    display: flex !important;
+    justify-content: center !important;
+    padding-top: 24mm !important;
+  }
+
+  body.printing-trial-qr .trial-qr-poster {
+    width: 96mm !important;
+    box-shadow: none !important;
+    border: 2px dashed #64748b !important;
   }
 
   .print-grid {

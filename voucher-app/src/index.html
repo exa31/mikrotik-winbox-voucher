@@ -582,9 +582,9 @@
         </div>
       </section>
 
-      <!-- TAB PANEL 6: FREE TRIAL CONTROLLER -->
+      <!-- TAB PANEL 6: FREE TRIAL CONTROLLER & QR POSTER -->
       <section id="panel-trial" role="tabpanel" aria-labelledby="tab-btn-trial" class="tab-panel" hidden>
-        <div class="glass-panel panel-narrow">
+        <div class="glass-panel" id="trial-config-panel">
           <div class="panel-header">
             <div>
               <h2 class="panel-title">Pengaturan Free Trial MikroTik</h2>
@@ -672,6 +672,83 @@
               </div>
             </div>
           </form>
+        </div>
+
+        <div class="glass-panel" id="trial-qr-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Poster QR WiFi Free Trial (Siap Cetak Meja / Kasir)</h2>
+              <p class="panel-subtitle">QR dibuat 100% offline &amp; otomatis terhubung dengan alur <strong>Auto Free Trial</strong> di tema captive portal</p>
+            </div>
+          </div>
+
+          <div class="trial-qr-grid">
+            <div class="trial-qr-controls">
+              <div class="form-group">
+                <label class="form-label" for="qr-trial-mode">Mode QR Code</label>
+                <select class="form-select" id="qr-trial-mode">
+                  <option value="wifi" selected>QR Konek WiFi + Auto-Trial (Rekomendasi — 1 QR Meja)</option>
+                  <option value="url">QR Link Langsung Auto-Trial (/trial.html — Sudah Konek WiFi)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="qr-trial-title">Judul Poster / Nama Tempat</label>
+                <input type="text" class="form-input" id="qr-trial-title" placeholder="contoh: KAFE KITA FREE WIFI">
+              </div>
+
+              <div id="qr-wifi-fields">
+                <div class="form-group">
+                  <label class="form-label" for="qr-trial-ssid">Nama WiFi (SSID)</label>
+                  <input type="text" class="form-input" id="qr-trial-ssid" list="detected-ssids-list" placeholder="contoh: Hotspot-Free">
+                  <datalist id="detected-ssids-list"></datalist>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group">
+                    <label class="form-label" for="qr-trial-security">Keamanan WiFi</label>
+                    <select class="form-select" id="qr-trial-security">
+                      <option value="nopass" selected>Terbuka / Tanpa Password (Standar Hotspot)</option>
+                      <option value="WPA">WPA / WPA2 Password</option>
+                    </select>
+                  </div>
+                  <div class="form-group" id="qr-trial-wifi-pass-wrap" hidden>
+                    <label class="form-label" for="qr-trial-wifi-pass">Password WiFi</label>
+                    <input type="text" class="form-input" id="qr-trial-wifi-pass" placeholder="Password SSID">
+                  </div>
+                </div>
+              </div>
+
+              <div id="qr-url-fields" hidden>
+                <div class="form-group">
+                  <label class="form-label" for="qr-trial-portal-url">Alamat Portal Hotspot</label>
+                  <input type="text" class="form-input" id="qr-trial-portal-url" placeholder="contoh: http://10.10.10.1">
+                  <p class="form-hint">Otomatis diarahkan ke <code>/trial.html</code> untuk langsung klaim trial tanpa hitung mundur.</p>
+                </div>
+              </div>
+
+              <div class="row-actions" style="margin-top: 8px;">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-print-trial-qr">
+                  Cetak Poster QR
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-download-trial-qr">
+                  Simpan SVG
+                </button>
+              </div>
+              <p class="form-hint" id="qr-payload-hint" style="margin-top: 10px;"></p>
+            </div>
+
+            <article class="trial-qr-poster" id="trial-qr-poster">
+              <div class="tqr-badge">⚡ WIFI GRATIS &bull; AUTO FREE TRIAL</div>
+              <h3 class="tqr-title" id="qr-preview-title">FREE WIFI ZONE</h3>
+              <div class="tqr-meta" id="qr-preview-meta">Gratis 5 Menit &bull; Reset Tiap 1 Hari</div>
+              <div class="tqr-svg-box" id="qr-preview-svg">
+                <span class="tqr-placeholder">Membuat QR...</span>
+              </div>
+              <div class="tqr-target" id="qr-preview-target">SSID: Hotspot-WiFi</div>
+              <p class="tqr-steps" id="qr-preview-steps">1. Scan QR pakai kamera HP &rarr; 2. Tap Gabung Wi-Fi &rarr; 3. Free Trial langsung aktif otomatis!</p>
+            </article>
+          </div>
         </div>
       </section>
     </main>

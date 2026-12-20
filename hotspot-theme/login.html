@@ -84,10 +84,69 @@
       </p>
 
       $(if trial == 'yes')
-      <a href="/login?dst=$(link-orig-esc)&amp;username=T-$(mac-esc)" class="btn-trial">
+      <div id="auto-trial-banner" style="display:none; background: rgba(6, 182, 212, 0.14); border: 1px solid rgba(6, 182, 212, 0.4); border-radius: 12px; padding: 11px 12px; margin-bottom: 12px; text-align: center;">
+        <div style="font-size: 12.5px; color: #e0f2fe; font-weight: 600; margin-bottom: 8px;">
+          ⚡ Mengaktifkan Free Trial otomatis dalam <span id="auto-trial-sec" style="color:#38bdf8; font-weight:800;">2</span> detik...
+        </div>
+        <button type="button" id="btn-cancel-auto-trial" style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.2); color: #f8fafc; font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 8px; cursor: pointer;">
+          Batal • Pakai Kode Voucher
+        </button>
+      </div>
+      <a id="btn-claim-trial" href="/login?dst=$(link-orig-esc)&amp;username=T-$(mac-esc)" class="btn-trial">
         <span>Klaim Free Trial (5 Menit)</span>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
       </a>
+      <script>
+        (function() {
+          var hasError = "$(if error)1$(endif)" === "1";
+          var isManual = window.location.search.indexOf("manual=1") !== -1;
+          var trialLink = document.getElementById("btn-claim-trial");
+          var banner = document.getElementById("auto-trial-banner");
+          var secEl = document.getElementById("auto-trial-sec");
+          var cancelBtn = document.getElementById("btn-cancel-auto-trial");
+          if (hasError || isManual || !trialLink || !banner || !secEl) return;
+
+          var remaining = 2;
+          var cancelled = false;
+          var timer = null;
+          banner.style.display = "block";
+
+          function cancelAutoTrial(focusVoucher) {
+            if (cancelled) return;
+            cancelled = true;
+            if (timer) clearInterval(timer);
+            banner.style.display = "none";
+            if (focusVoucher) {
+              var userInput = document.querySelector('form[name="login"] input[name="username"]');
+              if (userInput) userInput.focus();
+            }
+          }
+
+          if (cancelBtn) {
+            cancelBtn.addEventListener("click", function() {
+              cancelAutoTrial(true);
+            });
+          }
+
+          var inputs = document.querySelectorAll('form[name="login"] input[type="text"], form[name="login"] input[type="password"]');
+          for (var i = 0; i < inputs.length; i++) {
+            inputs[i].addEventListener("focus", function() { cancelAutoTrial(false); });
+            inputs[i].addEventListener("input", function() { cancelAutoTrial(false); });
+          }
+
+          timer = setInterval(function() {
+            if (cancelled) return;
+            remaining--;
+            if (remaining <= 0) {
+              clearInterval(timer);
+              secEl.textContent = "0";
+              window.location.href = trialLink.href;
+            } else {
+              secEl.textContent = String(remaining);
+            }
+          }, 1000);
+        })();
+      </script>
       $(else)
       <div style="background: rgba(15, 23, 42, 0.6); border: 1px dashed rgba(255, 255, 255, 0.15); border-radius: 12px; padding: 12px; text-align: center; font-size: 12.5px; color: #94a3b8;">
         ⏳ Kuota trial 5 menit hari ini sudah digunakan untuk perangkat ini. Silakan gunakan voucher atau coba lagi besok.

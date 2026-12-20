@@ -108,6 +108,45 @@ async fn fetch_snapshot_from_session(session: &mut ActiveSession) -> Result<Dash
         .map(|r| r.rows)
         .unwrap_or_default();
 
+    // Auto-detect wireless SSIDs (gracefully skipped on wired-only routers like CHR / hEX)
+    let mut wireless_ssids: Vec<String> = Vec::new();
+    let legacy_wifi = session
+        .command("/interface/wireless/print", &[])
+        .await
+        .map(|r| r.rows)
+        .unwrap_or_default();
+    for row in legacy_wifi {
+        if row.get("disabled").map(|v| v == "true").unwrap_or(false) {
+            continue;
+        }
+        if let Some(ssid) = row.get("ssid").map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            if !wireless_ssids.iter().any(|existing| existing == ssid) {
+                wireless_ssids.push(ssid.to_string());
+            }
+        }
+    }
+    if wireless_ssids.is_empty() {
+        let wifi_v7 = session
+            .command("/interface/wifi/print", &[])
+            .await
+            .map(|r| r.rows)
+            .unwrap_or_default();
+        for row in wifi_v7 {
+            if row.get("disabled").map(|v| v == "true").unwrap_or(false) {
+                continue;
+            }
+            if let Some(ssid) = row
+                .get("configuration.ssid")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+            {
+                if !wireless_ssids.iter().any(|existing| existing == ssid) {
+                    wireless_ssids.push(ssid.to_string());
+                }
+            }
+        }
+    }
+
     let identity = id_res
         .rows
         .first()
@@ -132,6 +171,7 @@ async fn fetch_snapshot_from_session(session: &mut ActiveSession) -> Result<Dash
         vouchers,
         active_users,
         trial_config,
+        wireless_ssids,
     })
 }
 
@@ -745,6 +785,69 @@ async fn update_trial_config(
     Ok(build_trial_config(&fresh_hp, &fresh_up, &fresh_users))
 }
 
+fn escape_wifi_qr_field(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\\' | ';' | ',' | '"' | ':' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn build_trial_qr_payload(req: &TrialQrRequest) -> Result<String, String> {
+    if req.mode.trim() == "url" {
+        let raw = req.portal_url.trim();
+        if raw.is_empty() {
+            return Err("Alamat portal login harus diisi".to_string());
+        }
+        let with_scheme = if raw.starts_with("http://") || raw.starts_with("https://") {
+            raw.to_string()
+        } else {
+            format!("http://{raw}")
+        };
+        let trimmed = with_scheme.trim_end_matches('/');
+        if trimmed.to_lowercase().ends_with(".html") {
+            Ok(trimmed.to_string())
+        } else {
+            Ok(format!("{trimmed}/trial.html"))
+        }
+    } else {
+        let ssid = req.ssid.trim();
+        if ssid.is_empty() {
+            return Err("Nama WiFi (SSID) harus diisi".to_string());
+        }
+        let s_esc = escape_wifi_qr_field(ssid);
+        let hidden_part = if req.hidden { "H:true;" } else { "" };
+        if req.security.trim().eq_ignore_ascii_case("WPA") && !req.password.is_empty() {
+            let p_esc = escape_wifi_qr_field(&req.password);
+            Ok(format!("WIFI:T:WPA;S:{s_esc};P:{p_esc};{hidden_part};"))
+        } else {
+            Ok(format!("WIFI:T:nopass;S:{s_esc};{hidden_part};"))
+        }
+    }
+}
+
+#[tauri::command]
+fn generate_trial_qr(req: TrialQrRequest) -> Result<TrialQrResponse, String> {
+    let payload = build_trial_qr_payload(&req)?;
+    let code = qrcode::QrCode::with_error_correction_level(payload.as_bytes(), qrcode::EcLevel::M)
+        .map_err(|e| format!("Gagal membuat QR Code: {e}"))?;
+    let svg = code
+        .render::<qrcode::render::svg::Color>()
+        .min_dimensions(240, 240)
+        .dark_color(qrcode::render::svg::Color("#0f172a"))
+        .light_color(qrcode::render::svg::Color("#ffffff"))
+        .quiet_zone(true)
+        .build();
+
+    Ok(TrialQrResponse { payload, svg })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -777,6 +880,7 @@ pub fn run() {
             kick_active_user,
             reset_trial_users,
             update_trial_config,
+            generate_trial_qr,
         ])
         .run(tauri::generate_context!())
         .expect("error while running MikroTik WinBox Voucher application");
@@ -814,5 +918,64 @@ mod tests {
 
         let cfg_fast = build_trial_config(&[hp], &[up_fast], &[]);
         assert_eq!(cfg_fast.rate_limit, "20M/20M");
+    }
+
+    #[test]
+    fn formats_wifi_qr_payload_and_escapes_special_chars() {
+        let open_req = TrialQrRequest {
+            mode: "wifi".to_string(),
+            ssid: "Kafe Free;WiFi".to_string(),
+            password: String::new(),
+            security: "nopass".to_string(),
+            hidden: false,
+            portal_url: String::new(),
+        };
+        assert_eq!(
+            build_trial_qr_payload(&open_req).unwrap(),
+            "WIFI:T:nopass;S:Kafe Free\\;WiFi;;"
+        );
+
+        let wpa_req = TrialQrRequest {
+            mode: "wifi".to_string(),
+            ssid: "My:WiFi".to_string(),
+            password: "pass\\word;1".to_string(),
+            security: "WPA".to_string(),
+            hidden: true,
+            portal_url: String::new(),
+        };
+        assert_eq!(
+            build_trial_qr_payload(&wpa_req).unwrap(),
+            "WIFI:T:WPA;S:My\\:WiFi;P:pass\\\\word\\;1;H:true;;"
+        );
+
+        let url_req = TrialQrRequest {
+            mode: "url".to_string(),
+            ssid: String::new(),
+            password: String::new(),
+            security: "nopass".to_string(),
+            hidden: false,
+            portal_url: "10.10.10.1/".to_string(),
+        };
+        assert_eq!(
+            build_trial_qr_payload(&url_req).unwrap(),
+            "http://10.10.10.1/trial.html"
+        );
+    }
+
+    #[test]
+    fn generates_valid_trial_qr_svg() {
+        let res = generate_trial_qr(TrialQrRequest {
+            mode: "wifi".to_string(),
+            ssid: "Restubunda-Free".to_string(),
+            password: String::new(),
+            security: "nopass".to_string(),
+            hidden: false,
+            portal_url: String::new(),
+        })
+        .expect("QR generation should succeed");
+
+        assert_eq!(res.payload, "WIFI:T:nopass;S:Restubunda-Free;;");
+        assert!(res.svg.contains("<svg"));
+        assert!(res.svg.contains("</svg>"));
     }
 }

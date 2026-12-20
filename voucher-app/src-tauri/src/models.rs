@@ -97,6 +97,8 @@ pub struct DashboardSnapshot {
     pub vouchers: Vec<RosRow>,
     pub active_users: Vec<RosRow>,
     pub trial_config: TrialConfig,
+    #[serde(default)]
+    pub wireless_ssids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -226,4 +228,27 @@ pub struct UpdateTrialConfigRequest {
     pub profile_name: String,
     #[serde(default)]
     pub user_profile_name: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrialQrRequest {
+    pub mode: String, // "wifi" | "url"
+    #[serde(default)]
+    pub ssid: String,
+    #[serde(default)]
+    pub password: String,
+    #[serde(default)]
+    pub security: String, // "nopass" | "WPA"
+    #[serde(default)]
+    pub hidden: bool,
+    #[serde(default)]
+    pub portal_url: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrialQrResponse {
+    pub payload: String,
+    pub svg: String,
 }

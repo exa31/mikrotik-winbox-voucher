@@ -17,6 +17,7 @@ const state = {
   lastBatch: [],
   selectedVoucherIds: new Set(),
   editingProfile: null,
+  lastTrialQrSvg: '',
   pollTimer: null,
 };
 
@@ -221,6 +222,15 @@ async function initApp() {
   // Free trial controls
   document.getElementById('trial-config-form').addEventListener('submit', handleSaveTrialConfig);
   document.getElementById('btn-reset-trial').addEventListener('click', handleResetTrial);
+
+  // Free trial QR poster controls
+  for (const id of ['qr-trial-mode', 'qr-trial-title', 'qr-trial-ssid', 'qr-trial-security', 'qr-trial-wifi-pass', 'qr-trial-portal-url']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', scheduleTrialQrPreview);
+  }
+  document.getElementById('btn-print-trial-qr').addEventListener('click', printTrialQrPoster);
+  document.getElementById('btn-download-trial-qr').addEventListener('click', downloadTrialQrSvg);
 
   // Live MNDP stream listener (neighbors appear immediately as UDP packets arrive)
   if (window.__TAURI__?.event?.listen) {
@@ -588,11 +598,27 @@ function enterWorkspace(snapshot) {
   }
   const loginUrlInput = document.getElementById('print-login-url');
   const firstProf = (snapshot.hotspotProfiles || []).find((p) => p['dns-name'] || p['hotspot-address']);
-  if (loginUrlInput && firstProf) {
-    const hostUrl = firstProf['dns-name'] || firstProf['hotspot-address'] || '10.10.10.1';
-    loginUrlInput.value = hostUrl.startsWith('http') ? hostUrl : `http://${hostUrl}`;
-  } else if (loginUrlInput && !loginUrlInput.value) {
-    loginUrlInput.value = `http://${snapshot.session.host}`;
+  const defaultPortalUrl = firstProf
+    ? ((firstProf['dns-name'] || firstProf['hotspot-address'] || '10.10.10.1').startsWith('http')
+        ? (firstProf['dns-name'] || firstProf['hotspot-address'])
+        : `http://${firstProf['dns-name'] || firstProf['hotspot-address']}`)
+    : `http://${snapshot.session.host}`;
+  if (loginUrlInput && (firstProf || !loginUrlInput.value)) {
+    loginUrlInput.value = defaultPortalUrl;
+  }
+
+  // Pre-fill Free Trial QR poster fields
+  const qrTitleInput = document.getElementById('qr-trial-title');
+  if (qrTitleInput && !qrTitleInput.value.trim()) {
+    qrTitleInput.value = `${(snapshot.session.identity || 'HOTSPOT').toUpperCase()} FREE WIFI`;
+  }
+  const qrSsidInput = document.getElementById('qr-trial-ssid');
+  if (qrSsidInput && !qrSsidInput.value.trim()) {
+    qrSsidInput.value = snapshot.wirelessSsids?.[0] || snapshot.session.identity || 'Hotspot-WiFi';
+  }
+  const qrPortalInput = document.getElementById('qr-trial-portal-url');
+  if (qrPortalInput && !qrPortalInput.value.trim()) {
+    qrPortalInput.value = defaultPortalUrl;
   }
 
   renderFullSnapshot(snapshot);
@@ -684,6 +710,8 @@ function renderFullSnapshot(snapshot) {
   renderVouchersTable();
   renderProfilesSection(snapshot.userProfiles || []);
   renderTrialConfig(snapshot.trialConfig);
+  populateDetectedSsids(snapshot.wirelessSsids || []);
+  updateTrialQrPreview();
   renderPrintCards();
 }
 
@@ -1110,6 +1138,116 @@ function renderTrialConfig(cfg) {
   syncRatePresetFromValue('trial-cfg-rate-preset', rate);
 
   document.getElementById('trial-users-count-badge').textContent = `${cfg.trialUsersCount || 0} user trial (T-*) tercatat`;
+  updateTrialQrMeta(cfg);
+}
+
+let trialQrTimer = null;
+
+function populateDetectedSsids(ssids) {
+  const dl = document.getElementById('detected-ssids-list');
+  if (!dl) return;
+  dl.innerHTML = ssids.map((s) => `<option value="${escapeHtml(s)}"></option>`).join('');
+}
+
+function formatTrialDurationLabel(raw) {
+  const s = String(raw || '5m').trim();
+  if (s.endsWith('m')) return `${s.slice(0, -1)} Menit`;
+  if (s.endsWith('h')) return `${s.slice(0, -1)} Jam`;
+  if (s.endsWith('d')) return `${s.slice(0, -1)} Hari`;
+  return s;
+}
+
+function updateTrialQrMeta(cfg) {
+  const metaEl = document.getElementById('qr-preview-meta');
+  if (!metaEl || !cfg) return;
+  const dur = formatTrialDurationLabel(cfg.uptimeLimit || '5m');
+  const rst = formatTrialDurationLabel(cfg.uptimeReset || '1d');
+  metaEl.textContent = cfg.enabled
+    ? `Gratis ${dur} • Reset Tiap ${rst}`
+    : 'Free Trial Sedang Nonaktif';
+}
+
+function scheduleTrialQrPreview() {
+  if (trialQrTimer) clearTimeout(trialQrTimer);
+  trialQrTimer = setTimeout(updateTrialQrPreview, 120);
+}
+
+async function updateTrialQrPreview() {
+  const mode = document.getElementById('qr-trial-mode')?.value || 'wifi';
+  const title = document.getElementById('qr-trial-title')?.value.trim() || 'FREE WIFI ZONE';
+  const ssid = document.getElementById('qr-trial-ssid')?.value.trim() || '';
+  const security = document.getElementById('qr-trial-security')?.value || 'nopass';
+  const password = document.getElementById('qr-trial-wifi-pass')?.value || '';
+  const portalUrl = document.getElementById('qr-trial-portal-url')?.value.trim() || '';
+
+  const wifiFields = document.getElementById('qr-wifi-fields');
+  const urlFields = document.getElementById('qr-url-fields');
+  const passWrap = document.getElementById('qr-trial-wifi-pass-wrap');
+  if (wifiFields) wifiFields.hidden = mode !== 'wifi';
+  if (urlFields) urlFields.hidden = mode !== 'url';
+  if (passWrap) passWrap.hidden = security !== 'WPA';
+
+  document.getElementById('qr-preview-title').textContent = title;
+  if (state.snapshot?.trialConfig) {
+    updateTrialQrMeta(state.snapshot.trialConfig);
+  }
+
+  const targetEl = document.getElementById('qr-preview-target');
+  const stepsEl = document.getElementById('qr-preview-steps');
+  const svgBox = document.getElementById('qr-preview-svg');
+  const hintEl = document.getElementById('qr-payload-hint');
+
+  if (mode === 'wifi') {
+    targetEl.textContent = ssid
+      ? (security === 'WPA' && password ? `WiFi: ${ssid} (WPA)` : `WiFi: ${ssid} (Terbuka)`)
+      : 'WiFi: (isi nama SSID)';
+    stepsEl.textContent = '1. Scan QR pakai kamera HP → 2. Tap Gabung Wi-Fi → 3. Free Trial langsung aktif otomatis!';
+  } else {
+    targetEl.textContent = portalUrl ? `${portalUrl.replace(/\/$/, '')}/trial.html` : 'URL: (isi alamat portal)';
+    stepsEl.textContent = '1. Pastikan HP sudah tersambung ke WiFi → 2. Scan QR → 3. Free Trial langsung aktif otomatis!';
+  }
+
+  try {
+    const res = await invoke('generate_trial_qr', {
+      req: { mode, ssid, password, security, hidden: false, portalUrl },
+    });
+    state.lastTrialQrSvg = res.svg || '';
+    svgBox.innerHTML = state.lastTrialQrSvg;
+    if (hintEl) hintEl.textContent = `Payload QR: ${res.payload}`;
+  } catch (err) {
+    state.lastTrialQrSvg = '';
+    svgBox.innerHTML = `<span class="tqr-placeholder">${escapeHtml(err)}</span>`;
+    if (hintEl) hintEl.textContent = '';
+  }
+}
+
+function printTrialQrPoster() {
+  if (!state.lastTrialQrSvg) {
+    showToast('QR Code belum siap dicetak. Lengkapi SSID atau URL portal dulu.', 'error');
+    return;
+  }
+  const cleanup = () => document.body.classList.remove('printing-trial-qr');
+  window.addEventListener('afterprint', cleanup, { once: true });
+  document.body.classList.add('printing-trial-qr');
+  window.print();
+  setTimeout(cleanup, 1500);
+}
+
+function downloadTrialQrSvg() {
+  if (!state.lastTrialQrSvg) {
+    showToast('QR Code belum tersedia untuk disimpan.', 'error');
+    return;
+  }
+  const blob = new Blob([state.lastTrialQrSvg], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'wifi-free-trial-qr.svg';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('QR Code tersimpan sebagai wifi-free-trial-qr.svg');
 }
 
 function setSelectOrAppend(selectId, value) {
